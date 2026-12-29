@@ -224,6 +224,17 @@ document.addEventListener("keydown",function(e){
 var rt; addEventListener("resize",function(){clearTimeout(rt);rt=setTimeout(render,150)});
 $("#theme").onclick=function(){var r=document.documentElement,d=r.getAttribute("data-theme")==="dark"||(!r.getAttribute("data-theme")&&matchMedia("(prefers-color-scheme:dark)").matches);r.setAttribute("data-theme",d?"light":"dark");try{localStorage.setItem("cor-theme",d?"light":"dark")}catch(e){}};
 try{var th=localStorage.getItem("cor-theme"); if(th) document.documentElement.setAttribute("data-theme",th);}catch(e){}
-$("#stamp").textContent=D.sample?"DATA CONTOH - jalankan update_data.py":"Data per "+D.generated;
+$("#stamp").textContent=D.sample?"DATA CONTOH - klik Muat data":"Data per "+D.generated;
+$("#load").onclick=function(){$("#file").click()};
+$("#file").onchange=function(){
+  var f=this.files[0]; if(!f) return; var r=new FileReader();
+  r.onload=function(){ try{
+    var box={}; new Function("window",r.result)(box);
+    if(!box.COR_DATA||!box.COR_DATA.wells) throw new Error("bukan data.js dashboard");
+    localStorage.setItem("cor-data",JSON.stringify(box.COR_DATA)); location.reload();
+  }catch(e){ alert("File tidak bisa dibaca: "+e.message); } };
+  r.readAsText(f);
+};
+if(!D.sample){ $("#load").textContent="Ganti data"; $("#load").title="Pilih data.js baru. Data hanya disimpan di browser ini."; }
 render();
 })();
