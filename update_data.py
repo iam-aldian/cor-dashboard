@@ -175,7 +175,8 @@ for w in order:
                         other=other, other_sum=other_sum, other_status=other_status, posted_manual=posted_manual, resid=resid,
                         has_sap=bool(sf))
     m = manual.get(w, {})
-    rec["manual"] = dict(presentasi=(m.get("presentasi_skk") or "Belum").strip(), catatan=(m.get("catatan") or "").strip())
+    rec["manual"] = dict(presentasi=(m.get("presentasi_skk") or "Belum").strip(), catatan=(m.get("catatan") or "").strip(),
+                         status=(m.get("status") or "").strip(), tgl_status=(m.get("tgl_status") or "").strip())
     data.append(rec)
 
 out = dict(generated=datetime.datetime.now().strftime("%d %b %Y %H:%M"), wells=data)
@@ -185,6 +186,6 @@ with open(A.out, "w", encoding="utf-8") as fh:
 print("Selesai ->", A.out)
 if not os.path.exists(A.manual):
     with open(A.manual, "w", newline="", encoding="utf-8-sig") as fh:
-        wr = csv.writer(fh); wr.writerow(["sumur", "presentasi_skk", "catatan"])
-        for w in order: wr.writerow([w, "Belum", ""])
+        wr = csv.writer(fh); wr.writerow(["sumur", "presentasi_skk", "catatan", "status", "tgl_status"])
+        for w in order: wr.writerow([w, "Belum", "", "", ""])
     print("Dibuat template", A.manual)
