@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>COR Monitoring Dashboard</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <img src="images/logo.svg" alt="" width="34" height="34">
+    <div>
+      <h1>COR Monitoring Dashboard</h1>
+      <p>Project Close-Out &middot; Operation Hub Division</p>
+    </div>
+  </div>
+  <nav id="tabs" role="tablist" aria-label="Halaman dashboard"></nav>
+  <div class="tools">
+    <span id="stamp" class="stamp"></span>
+    <button id="theme" class="btn" type="button" aria-label="Ganti tema">Tema</button>
+  </div>
+</header>
+<main id="view" tabindex="-1"></main>
+<div id="tip" class="tip" role="tooltip" hidden></div>
+<footer class="foot">Data dibuat oleh <code>update_data.py</code> dari ledger, KKE dan ledger SAP. Angka dalam USD.</footer>
+<script src="js/data.js"></script>
+<script>if(!window.COR_DATA){document.write('<script src="js/data.example.js"><\/script>')}</script>
+<script src="js/app.js"></script>
+</body>
+</html>

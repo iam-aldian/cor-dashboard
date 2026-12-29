@@ -1,0 +1,8 @@
+# Data internal PHM / SKK Migas - jangan di-commit
+js/data.js
+input/
+manual_status.csv
+*.xlsx
+*.XLSX
+*.pdf
+__pycache__/
