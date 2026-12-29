@@ -3,7 +3,7 @@
 var D = window.COR_DATA, W = D.wells;
 var $ = function(s,el){return (el||document).querySelector(s)};
 var view = $("#view"), tip = $("#tip");
-var state = {tab:"ringkasan", well:W[0].well, sort:"afe", stage:""};
+var state = {tab:"ringkasan", well:W[0].well, sort:"afe", stage:"", q:"", flt:""};
 
 /* ---------- format ---------- */
 function fmt(v,d){ d = d==null?2:d; var a=Math.abs(v), s=a.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d}); return v<0&&Math.round(a*Math.pow(10,d))>0?"("+s+")":s; }
@@ -155,8 +155,22 @@ function pageQC(){
     bad.forEach(function(x){ h+='<tr><td class="l"><b>'+x[0]+'</b></td><td class="l">'+esc(x[1].label)+'</td><td class="l">'+chip(x[1].status==="gagal"?"selisih":"belum",x[1].status==="gagal"?"Gagal":"Perhatian")+'</td><td class="l just">'+esc(x[1].detail)+'</td></tr>'; }); h+='</tbody></table></div></div>'; }
   return h;
 }
+function procChart(){
+  var rows=W.map(function(w){ var d=durs(w), seg=[]; d.forEach(function(x,i){ if(x.step!=null) seg.push({i:i,v:x.step}); });
+    var wait=stAge(w); return {w:w.well,seg:seg,wait:wait===""?0:wait,tot:sum(seg,function(s){return s.v})+(wait===""?0:wait)}; }).filter(function(r){return r.tot>0});
+  var h='<div class="card" style="margin-bottom:16px"><h3>Lama proses per sumur (hari)</h3>';
+  if(!rows.length) return h+'<p class="sub">Belum ada tanggal yang cukup untuk dihitung. Isi tanggal Done di Detail sumur.</p></div>';
+  var mx=Math.max.apply(null,rows.map(function(r){return r.tot}));
+  var names=["Creation \u2192 Submit","Submit \u2192 Meeting","Meeting \u2192 Approval"];
+  h+='<div class="legend2"><span><i class="sw s1"></i>'+names[0]+'</span><span><i class="sw s2"></i>'+names[1]+'</span><span><i class="sw s3"></i>'+names[2]+'</span><span><i class="sw sw0"></i>Sedang menunggu (sampai hari ini)</span></div>';
+  h+='<div class="pc">'+rows.map(function(r){
+    var bars=r.seg.map(function(s){ return '<i class="seg s'+s.i+'" style="width:'+(s.v/mx*100)+'%" data-tip="'+esc("<b>"+r.w+"</b>\n"+names[s.i-1]+": "+s.v+" hari")+'"></i>'; }).join("")+(r.wait?'<i class="seg sw0" style="width:'+(r.wait/mx*100)+'%" data-tip="'+esc("<b>"+r.w+"</b>\nMenunggu: "+r.wait+" hari")+'"></i>':'');
+    return '<div class="pcr"><span class="pcn">'+r.w+'</span><span class="pcb">'+bars+'</span><span class="pct">'+r.tot+' hari</span></div>'; }).join("")+'</div>';
+  return h+'<p class="sub" style="margin:8px 0 0">Tiap segmen adalah lama antar langkah yang sudah Done. Segmen abu-abu adalah waktu menunggu sejak langkah terakhir Done sampai hari ini.</p></div>';
+}
 function pageProses(){
   var h='<h2>Proses COR</h2><p class="sub">Tanggal tiap langkah sampai closing dengan SKK Migas, dan lama waktu antar langkah. Ubah status dan tanggal di halaman Detail sumur (klik baris sumur).</p>';
+  h+=procChart();
   var avg=[]; for(var i=1;i<4;i++){ var v=[]; W.forEach(function(w){ var s=durs(w)[i].step; if(s!=null) v.push(s); }); avg.push(v); }
   h+='<div class="card" style="margin-bottom:16px"><h3>Rata-rata durasi antar langkah</h3><div class="tablewrap"><table class="mini"><thead><tr><th class="l">Perpindahan</th><th>Jumlah sumur</th><th>Rata-rata</th><th>Tercepat</th><th>Terlama</th></tr></thead><tbody>';
   avg.forEach(function(v,i){ h+='<tr><td class="l">'+STEPS[i]+' Done &rarr; '+STEPS[i+1]+' Done</td><td>'+v.length+'</td><td>'+(v.length?Math.round(sum(v,function(x){return x})/v.length)+" hari":"-")+'</td><td>'+(v.length?Math.min.apply(null,v)+" hari":"-")+'</td><td>'+(v.length?Math.max.apply(null,v)+" hari":"-")+'</td></tr>'; });
@@ -175,6 +189,19 @@ function pipeline(){
   h+='</div><p class="sub" style="margin:10px 0 0">Posisi sumur = langkah pertama yang belum Done. Ubah di halaman Detail sumur atau tab Proses COR.</p></div>';
   return h;
 }
+var FLT=[["","Semua sumur"],["over","Melebihi budget total"],["recon","Recoding GC/WLI belum sesuai"],["sp","Ada SP lain belum direquest"],["ncr","Ada potential NCR belum diputuskan"],["tl","Ada tindak lanjut terbuka"],["qc","Cek data perlu dilihat"]];
+function rowFlags(w){ var f=[];
+  if(w.actual>w.budget+0.005) f.push("over");
+  if(["gc","wli"].some(function(k){var q=catStatus(w,k).st;return q==="belum"||q==="selisih"})) f.push("recon");
+  if(w.recon.other.length) f.push("sp");
+  if(w.ncr&&w.ncr.items.some(function(i){return i.counted&&!ncrOf(w,i.line)})) f.push("ncr");
+  if(openItems(w)) f.push("tl");
+  if(w.qc&&(w.qc.fail||w.qc.warn)) f.push("qc");
+  return f.join(" "); }
+function applyFilter(){
+  var rows=document.querySelectorAll("table.sum tbody tr"); if(!rows.length) return; var q=(state.q||"").toLowerCase().trim(), f=state.flt||"", n=0;
+  rows.forEach(function(r){ var ok=(!q||r.getAttribute("data-s").indexOf(q)>=0)&&(!f||(" "+r.getAttribute("data-f")+" ").indexOf(" "+f+" ")>=0); r.hidden=!ok; if(ok) n++; });
+  var c=$("#fcount"); if(c) c.textContent="Menampilkan "+n+" dari "+rows.length; }
 function todoPanel(){
   var it=[];
   var rc=W.filter(function(w){return ["gc","wli"].some(function(k){var q=catStatus(w,k).st;return q==="belum"||q==="selisih"})});
@@ -212,9 +239,9 @@ function pageRingkasan(){
   var items=ws.map(function(w){var o=w.actual-w.budget;return {label:w.well,a:w.budget,b:w.actual,click:w.well,
     tip:"<b>"+w.well+"</b><div class='r'><span>Budget</span><span>"+fmt(w.budget)+"</span></div><div class='r'><span>Actual</span><span>"+fmt(w.actual)+"</span></div><div class='r'><span>Over/(Under)</span><span>"+fmt(o)+"</span></div>"}});
   h+='<div class="card" style="margin-bottom:16px"><div class="row" style="margin:0 0 8px"><h3 style="margin:0">Pemakaian budget per sumur</h3><span style="flex:1"></span><label for="srt" class="sub" style="margin:0">Urutkan</label><select id="srt" style="min-width:170px"><option value="afe"'+(state.sort==="afe"?" selected":"")+'>Nomor AFE</option><option value="pct"'+(state.sort==="pct"?" selected":"")+'>% pemakaian (tertinggi)</option><option value="over"'+(state.sort==="over"?" selected":"")+'>Over/(Under) (terbesar)</option></select></div>'+LEG+usageChart(items,{label:"Pemakaian budget per sumur"})+'</div>';
-  h+='<div class="card"><h3>Tabel sumur</h3><div class="tablewrap"><table class="sum"><thead><tr><th>Sumur</th><th class="l">Status COR</th><th>AFE</th><th>Budget final</th><th>Actual</th><th>Over / (Under)</th><th class="l">Pemakaian budget</th><th class="l">Recoding GC</th><th class="l">Recoding WLI</th><th class="l">SP lain</th></tr></thead><tbody>';
+  h+='<div class="card"><div class="row" style="margin:0 0 10px"><h3 style="margin:0">Tabel sumur</h3><span style="flex:1"></span><label for="q" class="sub" style="margin:0">Cari</label><input type="search" id="q" placeholder="nama sumur atau AFE" value="'+esc(state.q||"")+'" style="min-width:170px"><label for="flt" class="sub" style="margin:0">Tampilkan</label><select id="flt">'+FLT.map(function(o){return '<option value="'+o[0]+'"'+((state.flt||"")===o[0]?" selected":"")+'>'+o[1]+'</option>'}).join("")+'</select><span id="fcount" class="sub" style="margin:0"></span></div><div class="tablewrap"><table class="sum"><thead><tr><th>Sumur</th><th class="l">Status COR</th><th>AFE</th><th>Budget final</th><th>Actual</th><th>Over / (Under)</th><th class="l">Pemakaian budget</th><th class="l">Recoding GC</th><th class="l">Recoding WLI</th><th class="l">SP lain</th></tr></thead><tbody>';
   W.filter(function(w){return state.stage===""||String(stIdx(w))===state.stage}).forEach(function(w){ var o=w.actual-w.budget,p=pct(w.actual,w.budget), g=catStatus(w,"gc"), l=catStatus(w,"wli"), x=otherStatus(w);
-    h+='<tr class="click" data-go="'+esc(w.well)+'"><td><b>'+w.well+'</b></td><td class="l">'+stChip(w)+(stAge(w)!==""?'<div class="sub" style="margin:2px 0 0">'+stAge(w)+' hari</div>':'')+'</td><td>'+w.afe+'</td><td>'+fmt(w.budget)+'</td><td>'+fmt(w.actual)+'</td><td class="'+cls(o)+'">'+fmt(o)+'</td>'+
+    h+='<tr class="click" data-go="'+esc(w.well)+'" data-s="'+esc((w.well+' '+w.afe).toLowerCase())+'" data-f="'+rowFlags(w)+'"><td><b>'+w.well+'</b></td><td class="l">'+stChip(w)+(stAge(w)!==""?'<div class="sub" style="margin:2px 0 0">'+stAge(w)+' hari</div>':'')+'</td><td>'+w.afe+'</td><td>'+fmt(w.budget)+'</td><td>'+fmt(w.actual)+'</td><td class="'+cls(o)+'">'+fmt(o)+'</td>'+
       '<td class="l"><div class="progress"><div class="bar'+(p>100?" over":"")+'" style="flex:1"><b style="width:'+Math.min(100,p)+'%"></b></div><span>'+p.toFixed(0)+'%</span></div></td>'+
       '<td class="l">'+chip(g.st,g.label,g.tip,w.well+"|gc")+'</td><td class="l">'+chip(l.st,l.label,l.tip,w.well+"|wli")+'</td><td class="l">'+chip(x.st,x.label,x.tip,w.well+"|other")+'</td></tr>'; });
   h+='</tbody><tfoot><tr><td>Total</td><td></td><td></td><td>'+fmt(tb)+'</td><td>'+fmt(ta)+'</td><td class="'+cls(ov)+'">'+fmt(ov)+'</td><td></td><td></td><td></td><td></td></tr></tfoot></table></div></div>';
@@ -362,7 +389,7 @@ var TABS=[["ringkasan","Ringkasan",pageRingkasan],["detail","Detail sumur",pageD
 function render(){
   var t=TABS.filter(function(x){return x[0]===state.tab})[0];
   $("#tabs").innerHTML=TABS.map(function(x){return '<button role="tab" aria-selected="'+(x[0]===state.tab)+'" data-tab="'+x[0]+'">'+x[1]+'</button>'}).join("");
-  view.innerHTML=t[2](); var s=$("#sel"); if(s) s.onchange=function(){state.well=s.value;render()}; var so=$("#srt"); if(so) so.onchange=function(){state.sort=so.value;render()};
+  view.innerHTML=t[2](); var s=$("#sel"); if(s) s.onchange=function(){state.well=s.value;render()}; var so=$("#srt"); if(so) so.onchange=function(){state.sort=so.value;render()}; applyFilter();
 }
 document.addEventListener("click",function(e){
   var an=e.target.closest("[data-addnote]"); if(an){ addNote(an.getAttribute("data-addnote")); return; }
@@ -384,6 +411,8 @@ document.addEventListener("change",function(e){
   else { var q=t.getAttribute("data-pdate").split("|"); pset(q[0],function(c){ c.steps[+q[1]].date=t.value; plog(c,STEPS[+q[1]]+": tanggal Done diubah ke "+(t.value||"(kosong)")); }); }
   render(); });
 document.addEventListener("toggle",function(e){ var d=e.target; if(d&&d.classList&&d.classList.contains("ncr")){ state.open=state.open||{}; state.open[d.getAttribute("data-well")]=d.open; } },true);
+document.addEventListener("input",function(e){ if(e.target.id==="q"){ state.q=e.target.value; applyFilter(); } });
+document.addEventListener("change",function(e){ if(e.target.id==="flt"){ state.flt=e.target.value; applyFilter(); } });
 document.addEventListener("keydown",function(e){
   if(e.key==="Escape") closeDetail();
   if((e.key==="Enter"||e.key===" ")&&e.target.getAttribute&&e.target.getAttribute("data-detail")){ e.preventDefault(); openDetail(e.target.getAttribute("data-detail")); }
