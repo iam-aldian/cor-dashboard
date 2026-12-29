@@ -86,7 +86,8 @@ def read_sap(path):
         if not isinstance(v, (int, float)): continue
         if not hasattr(r[ix["Posting Date"]], "year"): continue      # lewati baris total / kosong
         out.append(dict(ce=int(r[ix["Cost Element"]] or 0), val=float(v), doc=str(r[ix["Document type"]] or "").strip(),
-                        hdr=str(r[ix["Document Header Text"]] or "").strip(), date=r[ix["Posting Date"]]))
+                        hdr=str(r[ix["Document Header Text"]] or "").strip(), date=r[ix["Posting Date"]],
+                        wbs=str(r[ix["WBS Element"]] or ""), desc=str(r[ix["Cost element descr."]] or "")))
     return out
 
 def status_cat(req, fin):
@@ -130,6 +131,7 @@ for w in order:
                lines=lines, docs=dict(ledger=True, kke=bool(kf), bs19=bool(pdf_b), submit=bool(pdf_s), sap=bool(sf)))
     # ---- rekonsiliasi dengan SAP
     cat = dict(gc=dict(req=0, fin=0), wli=dict(req=0, fin=0))
+    reqrows = dict(gc=[], wli=[])
     other = []
     sap = read_sap(sf) if sf else []
     sap_total = sum(s["val"] for s in sap)
@@ -140,8 +142,9 @@ for w in order:
     for r in led:
         if r["doc"] != "SP" or r["line"] is None: continue
         ln = r["line"]
-        if ln in GC_LINES: cat["gc"]["req"] += r["val"]
-        elif ln in WLI_LINES or (ln == 24 and w in SIDETRACK): cat["wli"]["req"] += r["val"]
+        row = dict(line=ln, wbs=r["wbs"], date=fdate(r["date"]), ce=r["ce"], desc=r["desc"], val=round(r["val"], 2))
+        if ln in GC_LINES: cat["gc"]["req"] += r["val"]; reqrows["gc"].append(row)
+        elif ln in WLI_LINES or (ln == 24 and w in SIDETRACK): cat["wli"]["req"] += r["val"]; reqrows["wli"].append(row)
         else:
             item = dict(line=ln, wbs=r["wbs"], date=fdate(r["date"]), ce=r["ce"], desc=r["desc"], val=round(r["val"], 2), note=r["mat"][:60])
             hit = [x for x in sap_rows if abs(x[1] - round(r["val"], 2)) < TOL and abs(x[1]) >= 100 and x[2] != "SP"
@@ -149,9 +152,21 @@ for w in order:
             if hit: posted_manual.append(item)       # baris manual yang ternyata sudah diposting finance
             else: other.append(item)
     cat["gc"]["fin"], cat["wli"]["fin"] = fin_gc, fin_wli
+    finrows = dict(gc=[x for x in sap if x["hdr"] == "General Cost COR"], wli=[x for x in sap if x["hdr"] == "Recoding WLI Cost"])
     for k in cat:
         st, d = status_cat(cat[k]["req"], cat[k]["fin"])
-        cat[k].update(req=round(cat[k]["req"], 2), fin=round(cat[k]["fin"], 2), diff=d, status=st)
+        RR = reqrows[k]
+        FR = [dict(date=fdate(x["date"]), ce=x["ce"], desc=x["desc"], doc=x["doc"], wbs=x["wbs"], val=round(x["val"], 2)) for x in finrows[k]]
+        fc = collections.Counter((x["ce"], x["val"]) for x in FR)       # pasangkan baris yang nilainya sama persis
+        for x in RR:
+            key = (x["ce"], x["val"]); x["m"] = 1 if fc[key] > 0 else 0
+            if x["m"]: fc[key] -= 1
+        rc = collections.Counter((x["ce"], x["val"]) for x in RR)
+        for x in FR:
+            key = (x["ce"], x["val"]); x["m"] = 1 if rc[key] > 0 else 0
+            if x["m"]: rc[key] -= 1
+        cat[k].update(req=round(cat[k]["req"], 2), fin=round(cat[k]["fin"], 2), diff=d, status=st, req_rows=RR, fin_rows=FR,
+                      u_req=round(sum(x["val"] for x in RR if not x["m"]), 2), u_fin=round(sum(x["val"] for x in FR if not x["m"]), 2))
     other_sum = round(sum(o["val"] for o in other), 2)
     diff = round(total - sap_total, 2)
     resid = round(diff - other_sum - (cat["gc"]["req"] - cat["gc"]["fin"]) - (cat["wli"]["req"] - cat["wli"]["fin"]), 2)

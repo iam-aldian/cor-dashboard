@@ -209,7 +209,15 @@ window.COR_DATA = {
      "req": 500.0,
      "fin": 480.0,
      "diff": -20.0,
-     "status": "selisih"
+     "status": "selisih",
+     "u_req": 500.0,
+     "u_fin": 480.0,
+     "req_rows": [
+      {"line": 45, "wbs": "101123X0000.02.02", "date": "2026-10-01", "ce": 6000004339, "desc": "CONTOH", "val": 500.0, "m": 0}
+     ],
+     "fin_rows": [
+      {"date": "2026-11-01", "wbs": "101123X0000.02.02", "ce": 6000004339, "desc": "CONTOH", "doc": "SA", "val": 480.0, "m": 0}
+     ]
     },
     "wli": {
      "req": 1000.0,

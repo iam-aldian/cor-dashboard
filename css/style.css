@@ -80,3 +80,18 @@ details{margin:6px 0} summary{cursor:pointer;font-weight:550}
 .progress span{min-width:34px;text-align:right}
 @media (max-width:760px){main{padding:14px}.top{padding:10px 14px}}
 @media (forced-colors:active){.bar b{background:Highlight}.bar.over b{background:Mark}}
+
+.click-chip{cursor:pointer} .click-chip:hover{outline:2px solid var(--s1);outline-offset:1px} .click-chip:focus-visible{outline:2px solid var(--s1);outline-offset:1px}
+.overlay{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:32px 16px}
+.dialog{position:relative;background:var(--surface);color:var(--ink);border:1px solid var(--ring);border-radius:14px;width:min(1280px,100%);padding:22px 24px 26px;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.dialog .close{position:absolute;right:16px;top:14px}
+.dialog h2{padding-right:120px}
+.dialog h3{margin:0 0 6px;font-size:14px}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media (max-width:1000px){.split{grid-template-columns:1fr}}
+.dialog .mini{margin:0;font-size:12px}
+tr.unmatched td{background:rgba(220,60,61,.10)}
+.muted{color:var(--ink2)}
+.split>div{min-width:0}
+.dialog .tablewrap{overflow-x:auto}
+.dialog .mini th,.dialog .mini td{white-space:nowrap;padding:6px 8px}
