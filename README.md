@@ -34,3 +34,5 @@ Folder sumber bisa di tempat lain: `python update_data.py --ledger D:\Ledger --k
 ## Catatan repo ini
 Repo ini hanya berisi kode. Data asli (`js/data.js`, folder `input/`, `manual_status.csv`) sengaja tidak ikut di-commit (lihat `.gitignore`).
 Tanpa `js/data.js`, dashboard menampilkan **data contoh** (angka karangan). Jalankan `update_data.py` untuk membuat data asli di komputer Anda.
+
+Panduan lengkap memakai dari GitHub: lihat `PANDUAN_GIT.md`.
