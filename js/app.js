@@ -326,7 +326,7 @@ function pageNCR(){
   h+='<div class="actions"><button class="btn" id="copyn" type="button">Salin semua justifikasi (untuk Excel)</button><span id="copiedn" class="sub" style="margin:0"></span></div>';
   ws.forEach(function(w){
     var its=w.ncr.items;
-    h+='<details class="card ncr"><summary><span class="nw">'+w.well+'</span><span class="bar"><i style="width:'+(w.ncr.total/mx*100).toFixed(1)+'%"></i></span><b class="nt">USD '+fmt(w.ncr.total)+'</b><span class="sub" style="margin:0">'+its.filter(function(i){return i.counted}).length+' Line</span></summary>';
+    h+='<details class="card ncr" data-well="'+esc(w.well)+'"'+(state.open&&state.open[w.well]?' open':'')+'><summary><span class="nw">'+w.well+'</span><span class="bar"><i style="width:'+(w.ncr.total/mx*100).toFixed(1)+'%"></i></span><b class="nt">USD '+fmt(w.ncr.total)+'</b><span class="sub" style="margin:0">'+its.filter(function(i){return i.counted}).length+' Line</span></summary>';
     h+='<div class="tablewrap"><table class="mini"><thead><tr><th>Line</th><th class="l">Deskripsi</th><th>Budget</th><th>Actual</th><th>Over</th><th>%</th><th class="l">Keputusan SKK</th><th class="l">Justifikasi</th></tr></thead><tbody>';
     its.forEach(function(i){ h+='<tr class="'+(i.counted?"":"minor")+'"><td>'+i.line+'</td><td class="l">'+esc(i.desc)+'</td><td>'+fmt(i.budget)+'</td><td>'+fmt(i.actual)+'</td><td class="neg">'+fmt(i.over)+'</td><td>'+(i.pct==null?"n/a":i.pct.toFixed(1)+"%")+'</td><td class="l">'+(i.counted?'<select class="stsel" data-ncrst="'+esc(w.well)+'|'+i.line+'" aria-label="Keputusan SKK Line '+i.line+'">'+NCRST.map(function(o){return '<option value="'+o[0]+'"'+(ncrOf(w,i.line)===o[0]?" selected":"")+'>'+o[1]+'</option>'}).join("")+'</select>':'-')+'</td><td class="l just">'+(i.counted?"":'<span class="chip c-na">Minor, tidak dihitung</span> ')+esc(i.text)+(i.mitigation?'<div class="mit"><b>Peluang kurang:</b> '+esc(i.mitigation)+'</div>':'')+'<div class="ver"><b>Verifikasi:</b> '+esc(i.verify)+'</div></td></tr>'; });
     h+='</tbody></table></div></details>';
@@ -363,6 +363,7 @@ document.addEventListener("change",function(e){
   if(t.hasAttribute("data-pstat")){ var p=t.getAttribute("data-pstat").split("|"); pset(p[0],function(c){ var st=c.steps[+p[1]]; var was=st.done; st.done=(t.value==="done"); if(st.done&&!st.date) st.date=today(); if(!st.done) st.date=""; plog(c,STEPS[+p[1]]+": "+(was?"Done":WAITL[+p[1]])+" \u2192 "+(st.done?"Done ("+st.date+")":WAITL[+p[1]])); }); }
   else { var q=t.getAttribute("data-pdate").split("|"); pset(q[0],function(c){ c.steps[+q[1]].date=t.value; plog(c,STEPS[+q[1]]+": tanggal Done diubah ke "+(t.value||"(kosong)")); }); }
   render(); });
+document.addEventListener("toggle",function(e){ var d=e.target; if(d&&d.classList&&d.classList.contains("ncr")){ state.open=state.open||{}; state.open[d.getAttribute("data-well")]=d.open; } },true);
 document.addEventListener("keydown",function(e){
   if(e.key==="Escape") closeDetail();
   if((e.key==="Enter"||e.key===" ")&&e.target.getAttribute&&e.target.getAttribute("data-detail")){ e.preventDefault(); openDetail(e.target.getAttribute("data-detail")); }
