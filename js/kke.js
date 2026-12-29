@@ -47,7 +47,16 @@ async function readLedger(buf){
       budget[ln2]=(m&&typeof m.val==="number")?m.val:0; }
     bs=true;
   } else warn.push("Sheet BS19-SKK MIGAS tidak ditemukan. Anggaran tidak bisa diisi.");
-  return {sums:sums,total:total,budget:budget,hasBS:!!bs,warn:warn};
+  var phm=null, pp=await sheetPath(z,"BS19-PHM");
+  if(pp){ var q=cells(await txt(z,pp),ss); phm={expl:{},dur:{},td:{},rig:{}};
+    for(var r3=9;r3<=70;r3++){ var lb=q["B"+r3], ex=q["I"+r3]; if(!lb||lb.val===null) continue; var l3=parseInt(lb.val,10);
+      if(!isNaN(l3)&&ex&&typeof ex.val==="string"&&ex.val.trim()) phm.expl[l3]=ex.val.trim(); }
+    function nv(ref){ var x=q[ref]; return (x&&x.val!==null&&x.val!==""&&!isNaN(+x.val))?+x.val:0; }
+    phm.dur={moving:[nv("E72"),nv("F72")],bor:[nv("E73"),nv("F73")],geo:[nv("E74"),nv("F74")],komp:[nv("E76"),nv("F76")]};
+    phm.td=[nv("E80"),nv("F80")];
+    phm.rig=[q["E82"]&&q["E82"].val||"",q["F82"]&&q["F82"].val||""];
+  } else warn.push("Sheet BS19-PHM tidak ditemukan. Hari, TD, rig, dan keterangan per Line tidak diisi.");
+  return {sums:sums,total:total,budget:budget,hasBS:!!bs,phm:phm,warn:warn};
 }
 /* ---------- edit sel di XML sheet ---------- */
 function cellRe(ref){ return new RegExp('<c r="'+ref+'"([^>]*?)(?:/>|>[\\s\\S]*?</c>)'); }
@@ -60,7 +69,8 @@ function setNum(xml,ref,val){
 function setStr(xml,ref,text){
   var m=cellRe(ref).exec(xml); if(!m) return null;
   var attrs=m[1].replace(/\s+t="[^"]*"/,"");
-  return xml.replace(m[0],'<c r="'+ref+'"'+attrs+' t="inlineStr"><is><t>'+xesc(text)+'</t></is></c>');
+  if(text==="") return xml.replace(m[0],'<c r="'+ref+'"'+attrs+'/>');
+  return xml.replace(m[0],'<c r="'+ref+'"'+attrs+' t="inlineStr"><is><t xml:space="preserve">'+xesc(text)+'</t></is></c>');
 }
 function parseName(fn){
   var m=/^(?:[0-9a-f]{8}-)?(\d\d-\d{3}-\d{3}-[A-Z0-9]+)_(.+?)\.xlsx$/i.exec(fn); return m?{afe:m[1],well:m[2]}:null;
@@ -73,13 +83,23 @@ async function make(templateBuf,ledgerBuf,ledgerName){
   var xml=await txt(z,p1), c=cells(xml,ss);
   var res=setStr(xml,"B10",nm.afe); if(res===null) warn.push("Sel B10 (No AFE) tidak ditemukan di template."); else xml=res;
   res=setStr(xml,"B11",nm.well); if(res===null) warn.push("Sel B11 (nama sumur) tidak ditemukan di template."); else xml=res;
+  var fillInfo=[];
+  if(L.phm){ var P=L.phm, dmap=[[15,P.dur.moving],[16,P.dur.bor],[17,P.dur.geo],[18,P.dur.komp]], okAll=true, t;
+    dmap.forEach(function(d){ var a=setNum(xml,"D"+d[0],d[1][0]); if(a===null){ okAll=false; return; } xml=a; var b=setNum(xml,"E"+d[0],d[1][1]); if(b===null){ okAll=false; return; } xml=b; });
+    t=setNum(xml,"D20",P.td[0]); if(t===null) okAll=false; else xml=t; t=setNum(xml,"E20",P.td[1]); if(t===null) okAll=false; else xml=t;
+    t=setStr(xml,"E21",String(P.rig[0])); if(t===null) okAll=false; else xml=t; t=setStr(xml,"F21",String(P.rig[1])); if(t===null) okAll=false; else xml=t;
+    if(!okAll) warn.push("Sebagian sel hari, TD, atau rig (D15:E21) berisi rumus atau tidak ada, tidak diubah.");
+    fillInfo={bor:P.dur.bor,komp:P.dur.komp,td:P.td,rig:P.rig};
+  }
   var used={}, sumD=0, sumE=0, rows=[];
   for(var r=26;r<=55;r++){ var b=c["B"+r]; if(!b||b.val===null||b.val==="") continue;
     var ln=parseInt(b.val,10); if(isNaN(ln)) continue;
     var D=r2(L.budget[ln]||0), E=r2(L.sums[ln]||0); used[ln]=1;
     var x1=setNum(xml,"D"+r,D), x2=x1===null?null:setNum(x1,"E"+r,E);
     if(x1===null||x2===null){ warn.push("Line "+ln+" (baris "+r+"): sel D/E berisi rumus atau tidak ada, tidak diubah."); continue; }
-    xml=x2; sumD+=D; sumE+=E; rows.push({line:ln,d:D,e:E}); }
+    xml=x2; sumD+=D; sumE+=E; rows.push({line:ln,d:D,e:E});
+    if(L.phm){ var ex=L.phm.expl[ln]||"", xo=setStr(xml,"O"+r,ex); if(xo===null) warn.push("Line "+ln+": sel O"+r+" (Keterangan) tidak ditemukan."); else xml=xo;
+      if(!ex) warn.push("Line "+ln+": tidak ada penjelasan di BS19-PHM, kolom Keterangan dikosongkan."); else if(/karena\s*:?\s*"?$/i.test(ex)) warn.push("Line "+ln+": penjelasan di BS19-PHM tampak belum lengkap (berakhir di kata 'karena')."); } }
   var miss=[]; Object.keys(L.sums).forEach(function(k){ if(!used[k]&&Math.abs(L.sums[k])>0.005) miss.push({line:+k,v:r2(L.sums[k])}); });
   Object.keys(L.budget).forEach(function(k){ if(!used[k]&&Math.abs(L.budget[k])>0.005&&!miss.some(function(m){return m.line===+k})) miss.push({line:+k,v:0,budget:r2(L.budget[k])}); });
   z.file(p1,xml);
@@ -88,7 +108,7 @@ async function make(templateBuf,ledgerBuf,ledgerName){
   z.file("xl/workbook.xml",wbx);
   var blob=await z.generateAsync({type:"blob",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",compression:"DEFLATE"});
   var bsTotal=Object.keys(L.budget).reduce(function(s,k){return s+L.budget[k]},0);
-  return {name:"KKE_sumur_"+nm.well+".xlsx",blob:blob,afe:nm.afe,well:nm.well,sumD:r2(sumD),sumE:r2(sumE),ledgerTotal:r2(L.total),bsBudget:r2(bsTotal),miss:miss,warn:warn,hasBS:L.hasBS};
+  return {name:"KKE_sumur_"+nm.well+".xlsx",blob:blob,afe:nm.afe,well:nm.well,sumD:r2(sumD),sumE:r2(sumE),ledgerTotal:r2(L.total),bsBudget:r2(bsTotal),miss:miss,warn:warn,hasBS:L.hasBS,info:fillInfo};
 }
 window.KKE={make:make,parseName:parseName};
 })();
