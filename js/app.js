@@ -132,8 +132,8 @@ function backupOut(){
   a.href=URL.createObjectURL(b); a.download="cadangan_proses_COR_"+today()+".json"; document.body.appendChild(a); a.click(); a.remove(); }
 function historyCard(w){
   var l=pw(w).log.slice().reverse();
-  var h='<div class="card" style="margin-bottom:16px"><h3>Riwayat perubahan</h3>';
-  if(!l.length) return h+'<p class="sub">Belum ada perubahan tercatat. Perubahan status, tanggal, catatan, dan keputusan NCR akan muncul di sini.</p></div>';
+  var h='<details class="card hist" style="margin-bottom:16px"><summary><h3 style="display:inline">Riwayat perubahan</h3> <span class="sub" style="margin:0">'+l.length+' catatan</span></summary>';
+  if(!l.length) return h+'<p class="sub">Belum ada perubahan tercatat. Perubahan status, tanggal, catatan, dan keputusan NCR akan muncul di sini.</p></details>';
   h+='<div class="tablewrap"><table class="mini"><thead><tr><th class="l">Waktu</th><th class="l">Perubahan</th></tr></thead><tbody>';
   l.slice(0,60).forEach(function(x){ var d=new Date(x.ts), t=isNaN(d)?x.ts:d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2)+" "+("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2); h+='<tr><td class="l">'+esc(t)+'</td><td class="l just">'+esc(x.text)+'</td></tr>'; });
   return h+'</tbody></table></div></div>';
@@ -175,6 +175,26 @@ function pipeline(){
   h+='</div><p class="sub" style="margin:10px 0 0">Posisi sumur = langkah pertama yang belum Done. Ubah di halaman Detail sumur atau tab Proses COR.</p></div>';
   return h;
 }
+function todoPanel(){
+  var it=[];
+  var rc=W.filter(function(w){return ["gc","wli"].some(function(k){var q=catStatus(w,k).st;return q==="belum"||q==="selisih"})});
+  if(rc.length) it.push([rc.length,"Recoding belum sesuai di SAP","General Cost atau WLI: "+rc.map(function(w){return w.well}).join(", "),"finance"]);
+  var sp=W.filter(function(w){return w.recon.other.length});
+  if(sp.length) it.push([sp.length,"Sumur dengan SP lain yang belum direquest","Total "+sum(sp,function(w){return w.recon.other.length})+" baris, perlu direquest ke finance","recon"]);
+  var ov=W.filter(function(w){return w.actual>w.budget+0.005});
+  if(ov.length) it.push([ov.length,"Sumur melebihi budget total",ov.map(function(w){return w.well}).join(", "),"ringkasan"]);
+  var nu=0, nv=0; W.forEach(function(w){ if(w.ncr) w.ncr.items.forEach(function(i){ if(i.counted&&!ncrOf(w,i.line)){ nu++; nv+=i.over; } }); });
+  if(nu) it.push([nu,"Potential NCR belum diputuskan","Total USD "+fmt(nv)+" belum ditandai diajukan, diterima, atau ditolak","ncr"]);
+  var tl=sum(W,function(w){return openItems(w)});
+  if(tl) it.push([tl,"Tindak lanjut meeting masih terbuka","Lihat di Detail sumur atau tab Proses COR","proses"]);
+  var q=sum(W,function(w){return w.qc?w.qc.fail+w.qc.warn:0});
+  if(q) it.push([q,"Cek data perlu dilihat","Ada cek gagal atau perlu perhatian","qc"]);
+  var wt=null; W.forEach(function(w){ var a=stAge(w); if(a!==""&&(!wt||a>wt.a)) wt={w:w.well,a:a,s:WAITL[stIdx(w)]}; });
+  if(wt) it.push([wt.a,"Hari menunggu terlama","<b>"+wt.w+"</b> sudah "+wt.a+" hari di tahap "+wt.s,"proses"]);
+  var h='<div class="card" style="margin-bottom:16px"><h3>Perlu tindakan</h3>';
+  if(!it.length) return h+'<p class="sub">Tidak ada yang tertunda.</p></div>';
+  return h+'<ul class="todo">'+it.map(function(x){ return '<li><button type="button" data-tab="'+x[3]+'"><span class="n">'+x[0]+'</span><span class="t"><b>'+x[1]+'</b><small>'+x[2]+'</small></span><span aria-hidden="true">&rsaquo;</span></button></li>'; }).join("")+'</ul></div>';
+}
 function pageRingkasan(){
   var tb=sum(W,function(w){return w.budget}), ta=sum(W,function(w){return w.actual}), ov=ta-tb;
   var nOver=W.filter(function(w){return w.actual>w.budget+0.005}).length;
@@ -187,17 +207,17 @@ function pageRingkasan(){
    kpi("Over / (Under)",'<span class="'+cls(ov)+'">'+fmt(ov,0)+'</span>',nOver+" sumur melebihi budget")+
    kpi("Recoding belum beres",open+" sumur","General Cost atau WLI belum sesuai di SAP")+
    kpi("Progress dokumen",avg+"%","rata-rata 8 langkah per sumur")+'</div>';
-  h+=pipeline();
+  h+=todoPanel()+pipeline();
   var ws=W.slice(); if(state.sort==="pct") ws.sort(function(x,y){return y.actual/y.budget-x.actual/x.budget}); else if(state.sort==="over") ws.sort(function(x,y){return (y.actual-y.budget)-(x.actual-x.budget)});
   var items=ws.map(function(w){var o=w.actual-w.budget;return {label:w.well,a:w.budget,b:w.actual,click:w.well,
     tip:"<b>"+w.well+"</b><div class='r'><span>Budget</span><span>"+fmt(w.budget)+"</span></div><div class='r'><span>Actual</span><span>"+fmt(w.actual)+"</span></div><div class='r'><span>Over/(Under)</span><span>"+fmt(o)+"</span></div>"}});
   h+='<div class="card" style="margin-bottom:16px"><div class="row" style="margin:0 0 8px"><h3 style="margin:0">Pemakaian budget per sumur</h3><span style="flex:1"></span><label for="srt" class="sub" style="margin:0">Urutkan</label><select id="srt" style="min-width:170px"><option value="afe"'+(state.sort==="afe"?" selected":"")+'>Nomor AFE</option><option value="pct"'+(state.sort==="pct"?" selected":"")+'>% pemakaian (tertinggi)</option><option value="over"'+(state.sort==="over"?" selected":"")+'>Over/(Under) (terbesar)</option></select></div>'+LEG+usageChart(items,{label:"Pemakaian budget per sumur"})+'</div>';
-  h+='<div class="card"><h3>Tabel sumur</h3><div class="tablewrap"><table><thead><tr><th>Sumur</th><th>AFE</th><th>Budget final</th><th>Actual</th><th>Over / (Under)</th><th class="l">Pemakaian budget</th><th class="l">Recoding GC</th><th class="l">Recoding WLI</th><th class="l">SP lain</th><th class="l">Status COR</th></tr></thead><tbody>';
+  h+='<div class="card"><h3>Tabel sumur</h3><div class="tablewrap"><table class="sum"><thead><tr><th>Sumur</th><th class="l">Status COR</th><th>AFE</th><th>Budget final</th><th>Actual</th><th>Over / (Under)</th><th class="l">Pemakaian budget</th><th class="l">Recoding GC</th><th class="l">Recoding WLI</th><th class="l">SP lain</th></tr></thead><tbody>';
   W.filter(function(w){return state.stage===""||String(stIdx(w))===state.stage}).forEach(function(w){ var o=w.actual-w.budget,p=pct(w.actual,w.budget), g=catStatus(w,"gc"), l=catStatus(w,"wli"), x=otherStatus(w);
-    h+='<tr class="click" data-go="'+esc(w.well)+'"><td><b>'+w.well+'</b></td><td>'+w.afe+'</td><td>'+fmt(w.budget)+'</td><td>'+fmt(w.actual)+'</td><td class="'+cls(o)+'">'+fmt(o)+'</td>'+
+    h+='<tr class="click" data-go="'+esc(w.well)+'"><td><b>'+w.well+'</b></td><td class="l">'+stChip(w)+(stAge(w)!==""?'<div class="sub" style="margin:2px 0 0">'+stAge(w)+' hari</div>':'')+'</td><td>'+w.afe+'</td><td>'+fmt(w.budget)+'</td><td>'+fmt(w.actual)+'</td><td class="'+cls(o)+'">'+fmt(o)+'</td>'+
       '<td class="l"><div class="progress"><div class="bar'+(p>100?" over":"")+'" style="flex:1"><b style="width:'+Math.min(100,p)+'%"></b></div><span>'+p.toFixed(0)+'%</span></div></td>'+
-      '<td class="l">'+chip(g.st,g.label,g.tip,w.well+"|gc")+'</td><td class="l">'+chip(l.st,l.label,l.tip,w.well+"|wli")+'</td><td class="l">'+chip(x.st,x.label,x.tip,w.well+"|other")+'</td><td class="l">'+stChip(w)+(stAge(w)!==""?'<div class="sub" style="margin:2px 0 0">'+stAge(w)+' hari</div>':'')+'</td></tr>'; });
-  h+='</tbody><tfoot><tr><td>Total</td><td></td><td>'+fmt(tb)+'</td><td>'+fmt(ta)+'</td><td class="'+cls(ov)+'">'+fmt(ov)+'</td><td></td><td></td><td></td><td></td><td></td></tr></tfoot></table></div></div>';
+      '<td class="l">'+chip(g.st,g.label,g.tip,w.well+"|gc")+'</td><td class="l">'+chip(l.st,l.label,l.tip,w.well+"|wli")+'</td><td class="l">'+chip(x.st,x.label,x.tip,w.well+"|other")+'</td></tr>'; });
+  h+='</tbody><tfoot><tr><td>Total</td><td></td><td></td><td>'+fmt(tb)+'</td><td>'+fmt(ta)+'</td><td class="'+cls(ov)+'">'+fmt(ov)+'</td><td></td><td></td><td></td><td></td></tr></tfoot></table></div></div>';
   return h;
 }
 function kpi(l,v,n){ return '<div class="card kpi"><div class="lbl">'+l+'</div><div class="val">'+v+'</div><div class="note">'+n+'</div></div>'; }
@@ -240,7 +260,7 @@ function miniTable(t,rows){ var h='<div class="mini"><b>'+t+'</b><div class="tab
 
 function pageProgress(){
   var cols=["Ledger","KKE","BS-19 PDF","Submit COR PDF","Recoding GC","Recoding WLI","SP lain","Presentasi SKK"];
-  var h='<h2>Progress dokumen COR</h2><p class="sub">Dokumen dicek dari file di folder <code>input</code>. Presentasi SKK Migas diisi manual di <code>manual_status.csv</code>.</p><div class="card"><div class="tablewrap"><table class="docs"><thead><tr><th>Sumur</th>'+cols.map(function(c){return '<th>'+c+'</th>'}).join("")+'<th class="l">Progress</th></tr></thead><tbody>';
+  var h='<h2>Progress dokumen COR</h2><p class="sub">Dokumen dicek dari file di folder <code>input</code>. Kolom Presentasi SKK otomatis Sudah kalau langkah Meeting with SKK Migas berstatus Done (atur di Detail sumur).</p><div class="card"><div class="tablewrap"><table class="docs"><thead><tr><th>Sumur</th>'+cols.map(function(c){return '<th>'+c+'</th>'}).join("")+'<th class="l">Progress</th></tr></thead><tbody>';
   W.forEach(function(w){ var p=progressOf(w), g=catStatus(w,"gc"), l=catStatus(w,"wli"), x=otherStatus(w), pr=presented(w);
     var f=function(b){return chip(b?"ok":"belum",b?"Ada":"Belum")};
     h+='<tr><td><b>'+w.well+'</b></td><td>'+f(w.docs.ledger)+'</td><td>'+f(w.docs.kke)+'</td><td>'+f(w.docs.bs19)+'</td><td>'+f(w.docs.submit)+'</td><td>'+chip(g.st,g.label,g.tip,w.well+"|gc")+'</td><td>'+chip(l.st,l.label,l.tip,w.well+"|wli")+'</td><td>'+chip(x.st,x.label,x.tip,w.well+"|other")+'</td><td>'+chip(pr?"ok":"belum",pr?"Sudah":"Belum",w.manual.catatan)+'</td>'+
