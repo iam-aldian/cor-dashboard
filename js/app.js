@@ -168,6 +168,41 @@ function procChart(){
     return '<div class="pcr"><span class="pcn">'+r.w+'</span><span class="pcb">'+bars+'</span><span class="pct">'+r.tot+' hari</span></div>'; }).join("")+'</div>';
   return h+'<p class="sub" style="margin:8px 0 0">Tiap segmen adalah lama antar langkah yang sudah Done. Segmen abu-abu adalah waktu menunggu sejak langkah terakhir Done sampai hari ini.</p></div>';
 }
+var KS={tmpl:null,leds:[],res:[],busy:false,err:""};
+function dl(blob,name){ var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(function(){a.remove();URL.revokeObjectURL(a.href)},500); }
+function pageKKE(){
+  var h='<h2>Buat KKE otomatis</h2><p class="sub">Isi Anggaran dan Realisasi per Line, No AFE, dan nama sumur di KKE dari ledger. Semua diproses di browser ini, file tidak diunggah ke mana pun. Format dan rumus template tidak berubah.</p>';
+  if(typeof JSZip==="undefined"||!window.KKE) return h+'<div class="card">Pustaka pembuat KKE belum termuat. Refresh halaman dengan Ctrl+Shift+R.</div>';
+  h+='<div class="explain"><b>Yang diisi otomatis:</b> No AFE (B10), nama sumur (B11), Anggaran (kolom D, dari budget final BS-19) dan Realisasi (kolom E, jumlah per Line di ledger) untuk Line 2 sampai 54. <b>Yang tidak diisi:</b> narasi (H14), hari bor dan komplesi, kedalaman, kapasitas rig, tanda tangan, dan sheet lain. Bagian ini masih milik sumur template, jadi wajib kamu ganti sebelum submit.</div>';
+  h+='<div class="card" style="margin-top:16px"><div class="kkef"><div><label for="kk-t"><b>1. Template KKE</b> (satu KKE sumur lain yang sudah jadi)</label><input type="file" id="kk-t" accept=".xlsx"><div class="sub" style="margin:4px 0 0">'+(KS.tmpl?esc(KS.tmpl.name):"Belum dipilih")+'</div></div>'+
+   '<div><label for="kk-l"><b>2. Ledger sumur baru</b> (boleh banyak file)</label><input type="file" id="kk-l" accept=".xlsx" multiple><div class="sub" style="margin:4px 0 0">'+(KS.leds.length?KS.leds.map(function(f){return esc(f.name)}).join("<br>"):"Belum dipilih")+'</div></div></div>'+
+   '<p class="sub">Nama file ledger harus berbentuk <code>No AFE_Sumur.xlsx</code>, contoh <code>23-190-263-OO_TN-AA653.xlsx</code>.</p>'+
+   '<div class="actions"><button class="btn" type="button" data-kkemake="1"'+((KS.tmpl&&KS.leds.length&&!KS.busy)?"":" disabled")+'>'+(KS.busy?"Memproses...":"Buat KKE")+'</button>'+(KS.res.filter(function(r){return r.blob}).length>1?'<button class="btn" type="button" data-kkezip="1">Unduh semua (ZIP)</button>':'')+'</div>'+(KS.err?'<p class="neg">'+KS.err+'</p>':'')+'</div>';
+  if(KS.res.length){
+    h+='<div class="card" style="margin-top:16px"><h3>Hasil</h3><div class="tablewrap"><table class="mini"><thead><tr><th class="l">Sumur</th><th class="l">AFE</th><th>Anggaran KKE</th><th>Budget final BS-19</th><th>Realisasi KKE</th><th>Total ledger</th><th class="l">Cek</th><th class="l">File</th></tr></thead><tbody>';
+    KS.res.forEach(function(r,i){
+      if(r.error){ h+='<tr><td class="l" colspan="6"><b>'+esc(r.file)+'</b></td><td class="l" colspan="2"><span class="chip c-selisih">'+IC.selisih+'Gagal</span> '+r.error+'</td></tr>'; return; }
+      var okD=!r.hasBS||Math.abs(r.sumD-r.bsBudget)<=0.05, okE=Math.abs(r.sumE-r.ledgerTotal)<=0.01, ok=okD&&okE&&!r.miss.length&&!r.warn.length;
+      h+='<tr><td class="l"><b>'+esc(r.well)+'</b></td><td class="l">'+esc(r.afe)+'</td><td class="'+(okD?"":"neg")+'">'+fmt(r.sumD)+'</td><td>'+fmt(r.bsBudget)+'</td><td class="'+(okE?"":"neg")+'">'+fmt(r.sumE)+'</td><td>'+fmt(r.ledgerTotal)+'</td><td class="l">'+chip(ok?"ok":"selisih",ok?"Cocok":"Periksa")+'</td><td class="l"><button class="btn" type="button" data-kkedl="'+i+'">Unduh</button></td></tr>';
+      var n=[]; r.miss.forEach(function(m){ n.push("Line "+m.line+" ada di ledger"+(m.budget?" (budget "+fmt(m.budget)+")":" ("+fmt(m.v)+")")+" tetapi tidak ada barisnya di template KKE, sehingga tidak ikut terisi."); }); r.warn.forEach(function(x){ n.push(x); });
+      if(!okD) n.push("Total anggaran KKE berbeda dari total budget final BS-19."); if(!okE) n.push("Total realisasi KKE berbeda dari total ledger.");
+      if(n.length) h+='<tr><td class="l" colspan="8"><ul class="kkew">'+n.map(function(x){return '<li>'+x+'</li>'}).join("")+'</ul></td></tr>';
+    });
+    h+='</tbody></table></div><p class="sub" style="margin:8px 0 0">Cocok berarti total anggaran sama dengan BS-19, total realisasi sama dengan ledger, dan tidak ada Line yang tertinggal. Setelah dibuka di Excel, periksa narasi dan sheet lain sebelum submit.</p></div>';
+  }
+  return h;
+}
+async function kkeRun(){
+  KS.busy=true; KS.err=""; KS.res=[]; render();
+  try{
+    var tb=await KS.tmpl.arrayBuffer();
+    for(var i=0;i<KS.leds.length;i++){ var f=KS.leds[i];
+      try{ var r=await KKE.make(tb,await f.arrayBuffer(),f.name); KS.res.push(r); }
+      catch(e){ KS.res.push({error:esc(e.message||String(e)),file:f.name}); }
+      render(); }
+  }catch(e){ KS.err=esc(e.message||String(e)); }
+  KS.busy=false; render();
+}
 function pageProses(){
   var h='<h2>Proses COR</h2><p class="sub">Tanggal tiap langkah sampai closing dengan SKK Migas, dan lama waktu antar langkah. Ubah status dan tanggal di halaman Detail sumur (klik baris sumur).</p>';
   h+=procChart();
@@ -385,13 +420,16 @@ function pageNCR(){
     (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){$("#copiedn").textContent="Tersalin."},function(){var a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();document.execCommand("copy");a.remove();$("#copiedn").textContent="Tersalin."}); }; },0);
   return h;
 }
-var TABS=[["ringkasan","Ringkasan",pageRingkasan],["detail","Detail sumur",pageDetail],["recon","Rekonsiliasi SAP",pageRecon],["progress","Progress dokumen",pageProgress],["finance","Konfirmasi finance",pageFinance],["ncr","Potential NCR",pageNCR],["proses","Proses COR",pageProses],["qc","Cek data",pageQC]];
+var TABS=[["ringkasan","Ringkasan",pageRingkasan],["detail","Detail sumur",pageDetail],["recon","Rekonsiliasi SAP",pageRecon],["progress","Progress dokumen",pageProgress],["finance","Konfirmasi finance",pageFinance],["ncr","Potential NCR",pageNCR],["proses","Proses COR",pageProses],["qc","Cek data",pageQC],["kke","Buat KKE",pageKKE]];
 function render(){
   var t=TABS.filter(function(x){return x[0]===state.tab})[0];
   $("#tabs").innerHTML=TABS.map(function(x){return '<button role="tab" aria-selected="'+(x[0]===state.tab)+'" data-tab="'+x[0]+'">'+x[1]+'</button>'}).join("");
   view.innerHTML=t[2](); var s=$("#sel"); if(s) s.onchange=function(){state.well=s.value;render()}; var so=$("#srt"); if(so) so.onchange=function(){state.sort=so.value;render()}; applyFilter();
 }
 document.addEventListener("click",function(e){
+  var km=e.target.closest("[data-kkemake]"); if(km){ if(!km.disabled) kkeRun(); return; }
+  var kd=e.target.closest("[data-kkedl]"); if(kd){ var rr=KS.res[+kd.getAttribute("data-kkedl")]; if(rr&&rr.blob) dl(rr.blob,rr.name); return; }
+  if(e.target.closest("[data-kkezip]")){ var zz=new JSZip(); KS.res.forEach(function(r){ if(r.blob) zz.file(r.name,r.blob); }); zz.generateAsync({type:"blob"}).then(function(b){ dl(b,"KKE_sumur.zip"); }); return; }
   var an=e.target.closest("[data-addnote]"); if(an){ addNote(an.getAttribute("data-addnote")); return; }
   var nx=e.target.closest("[data-notedel]"); if(nx){ if(confirm("Hapus catatan ini?")) editNote(nx.getAttribute("data-notedel"),"del"); return; }
   if(e.target.closest("[data-backup]")){ backupOut(); return; }
@@ -413,6 +451,9 @@ document.addEventListener("change",function(e){
 document.addEventListener("toggle",function(e){ var d=e.target; if(d&&d.classList&&d.classList.contains("ncr")){ state.open=state.open||{}; state.open[d.getAttribute("data-well")]=d.open; } },true);
 document.addEventListener("input",function(e){ if(e.target.id==="q"){ state.q=e.target.value; applyFilter(); } });
 document.addEventListener("change",function(e){ if(e.target.id==="flt"){ state.flt=e.target.value; applyFilter(); } });
+document.addEventListener("change",function(e){
+  if(e.target.id==="kk-t"){ KS.tmpl=e.target.files[0]||null; KS.res=[]; render(); }
+  if(e.target.id==="kk-l"){ KS.leds=Array.prototype.slice.call(e.target.files); KS.res=[]; render(); } });
 document.addEventListener("keydown",function(e){
   if(e.key==="Escape") closeDetail();
   if((e.key==="Enter"||e.key===" ")&&e.target.getAttribute&&e.target.getAttribute("data-detail")){ e.preventDefault(); openDetail(e.target.getAttribute("data-detail")); }
