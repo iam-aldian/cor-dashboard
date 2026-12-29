@@ -95,3 +95,16 @@ tr.unmatched td{background:rgba(220,60,61,.10)}
 .split>div{min-width:0}
 .dialog .tablewrap{overflow-x:auto}
 .dialog .mini th,.dialog .mini td{white-space:nowrap;padding:6px 8px}
+
+details.ncr{padding:0;margin:10px 0}
+details.ncr>summary{display:grid;grid-template-columns:110px 1fr 170px 70px;gap:12px;align-items:center;padding:12px 16px;cursor:pointer;list-style:none}
+details.ncr>summary::-webkit-details-marker{display:none}
+details.ncr>summary:focus-visible{outline:2px solid var(--s1);outline-offset:-2px}
+details.ncr .nw{font-weight:600} details.ncr .nt{text-align:right}
+details.ncr .bar{height:8px;background:var(--ring);border-radius:4px;overflow:hidden;display:block}
+details.ncr .bar i{display:block;height:100%;background:var(--s2,#f47230);border-radius:4px}
+details.ncr[open]>summary{border-bottom:1px solid var(--ring)}
+details.ncr .tablewrap{padding:4px 12px 12px}
+td.just{min-width:420px;max-width:640px;white-space:normal;line-height:1.45}
+td.just .mit,td.just .ver{margin-top:6px;color:var(--ink2);font-size:12px}
+tr.minor td{opacity:.6}

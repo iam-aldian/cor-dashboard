@@ -205,7 +205,31 @@ function openDetail(key){
 function closeDetail(){ var o=$("#overlay"); if(!o) return; o.remove(); document.body.style.overflow=""; if(lastFocus&&lastFocus.focus) lastFocus.focus(); }
 
 /* ---------- navigasi ---------- */
-var TABS=[["ringkasan","Ringkasan",pageRingkasan],["detail","Detail sumur",pageDetail],["recon","Rekonsiliasi SAP",pageRecon],["progress","Progress dokumen",pageProgress],["finance","Konfirmasi finance",pageFinance]];
+function pageNCR(){
+  var has=W.some(function(w){return w.ncr});
+  var h='<h2>Potential NCR</h2><p class="sub">Line yang actual-nya melebihi budget SKK atau tidak dianggarkan. Over-run di bawah batas minor tidak dihitung. Ini perkiraan awal, perlu diverifikasi sebelum masuk laporan.</p>';
+  if(!has) return h+'<div class="card">Data Potential NCR belum ada. Jalankan <code>ncr.py</code> setelah <code>update_data.py</code>.</div>';
+  var ws=W.filter(function(w){return w.ncr}).slice().sort(function(a,b){return b.ncr.total-a.ncr.total});
+  var tot=sum(ws,function(w){return w.ncr.total}), nl=sum(ws,function(w){return w.ncr.items.filter(function(i){return i.counted}).length}), bud=sum(ws,function(w){return w.budget});
+  var minv=ws[0].ncr.min;
+  h+='<div class="grid kpis">'+kpi("Total potential NCR","USD "+fmt(tot),"semua sumur")+kpi("Line over-run",nl,"dihitung (&ge; USD "+fmt(minv)+")")+kpi("Terhadap total budget",(bud?tot/bud*100:0).toFixed(1)+"%","dari budget 16 sumur")+'</div>';
+  var mx=Math.max.apply(null,ws.map(function(w){return w.ncr.total}))||1;
+  h+='<div class="actions"><button class="btn" id="copyn" type="button">Salin semua justifikasi (untuk Excel)</button><span id="copiedn" class="sub" style="margin:0"></span></div>';
+  ws.forEach(function(w){
+    var its=w.ncr.items;
+    h+='<details class="card ncr"><summary><span class="nw">'+w.well+'</span><span class="bar"><i style="width:'+(w.ncr.total/mx*100).toFixed(1)+'%"></i></span><b class="nt">USD '+fmt(w.ncr.total)+'</b><span class="sub" style="margin:0">'+its.filter(function(i){return i.counted}).length+' Line</span></summary>';
+    h+='<div class="tablewrap"><table class="mini"><thead><tr><th>Line</th><th class="l">Deskripsi</th><th>Budget</th><th>Actual</th><th>Over</th><th>%</th><th class="l">Justifikasi</th></tr></thead><tbody>';
+    its.forEach(function(i){ h+='<tr class="'+(i.counted?"":"minor")+'"><td>'+i.line+'</td><td class="l">'+esc(i.desc)+'</td><td>'+fmt(i.budget)+'</td><td>'+fmt(i.actual)+'</td><td class="neg">'+fmt(i.over)+'</td><td>'+(i.pct==null?"n/a":i.pct.toFixed(1)+"%")+'</td><td class="l just">'+(i.counted?"":'<span class="chip c-na">Minor, tidak dihitung</span> ')+esc(i.text)+(i.mitigation?'<div class="mit"><b>Peluang kurang:</b> '+esc(i.mitigation)+'</div>':'')+'<div class="ver"><b>Verifikasi:</b> '+esc(i.verify)+'</div></td></tr>'; });
+    h+='</tbody></table></div></details>';
+  });
+  setTimeout(function(){ var b=$("#copyn"); if(b) b.onclick=function(){
+    var L=["Sumur\tAFE\tLine\tDeskripsi\tBudget\tActual\tOver\tPotential NCR\tJustifikasi"];
+    ws.forEach(function(w){ w.ncr.items.forEach(function(i){ L.push([w.well,w.afe,i.line,i.desc,fmt(i.budget),fmt(i.actual),fmt(i.over),i.counted?fmt(i.over):"0.00 (minor)",i.text.replace(/\t|\n/g," ")].join("\t")); }); });
+    var t=L.join("\n");
+    (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){$("#copiedn").textContent="Tersalin."},function(){var a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();document.execCommand("copy");a.remove();$("#copiedn").textContent="Tersalin."}); }; },0);
+  return h;
+}
+var TABS=[["ringkasan","Ringkasan",pageRingkasan],["detail","Detail sumur",pageDetail],["recon","Rekonsiliasi SAP",pageRecon],["progress","Progress dokumen",pageProgress],["finance","Konfirmasi finance",pageFinance],["ncr","Potential NCR",pageNCR]];
 function render(){
   var t=TABS.filter(function(x){return x[0]===state.tab})[0];
   $("#tabs").innerHTML=TABS.map(function(x){return '<button role="tab" aria-selected="'+(x[0]===state.tab)+'" data-tab="'+x[0]+'">'+x[1]+'</button>'}).join("");

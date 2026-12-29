@@ -36,3 +36,8 @@ Repo ini hanya berisi kode. Data asli (`js/data.js`, folder `input/`, `manual_st
 Tanpa `js/data.js`, dashboard menampilkan **data contoh** (angka karangan). Jalankan `update_data.py` untuk membuat data asli di komputer Anda.
 
 Panduan lengkap memakai dari GitHub: lihat `PANDUAN_GIT.md`.
+
+
+## Potential NCR
+
+Setelah `update_data.py`, jalankan `python ncr.py` (sudah otomatis di `update_data.bat`). Skrip membaca ledger di `input\ledger`, menghitung Line yang over budget SKK, dan menambahkan tab **Potential NCR** lengkap dengan justifikasi. Over-run di bawah USD 1,000 dianggap minor dan tidak dihitung (ubah dengan `--min`).
