@@ -26,7 +26,7 @@ function chip(st,label,tipText,detail){ return '<span class="chip c-'+st+(detail
 function catStatus(w,k){
   if(!w.recon.has_sap) return {st:"na",label:"Tanpa SAP"};
   var c=w.recon[k];
-  if(c.status==="ok") return {st:"ok",label:"Selesai"};
+  if(c.status==="ok") return {st:"ok",label:"Selesai",tip:Math.abs(c.diff||0)>0.005?"Selisih "+fmt(c.diff)+" dianggap selesai (pembulatan)":""};
   if(c.status==="na") return {st:"na",label:"Tidak ada"};
   if(c.status==="belum") return {st:"belum",label:"Belum diposting",tip:"Request "+fmt(c.req)+", posting 0.00. Klik untuk rincian"};
   return {st:"selisih",label:"Selisih "+fmt(c.diff),tip:"Request "+fmt(c.req)+" | Posting "+fmt(c.fin)+". Klik untuk rincian"};
@@ -140,16 +140,17 @@ function historyCard(w){
 }
 function pageQC(){
   var has=W.some(function(w){return w.qc});
-  var h='<h2>Cek data</h2><p class="sub">Pemeriksaan otomatis ledger, KKE, BS-19, WBS, AFE, pembulatan SP, dan rekonsiliasi SAP. Jalankan <code>cek_data.py</code> (otomatis di <code>update_data.bat</code>) setiap data berubah.</p>';
-  if(!has) return h+'<div class="card">Data cek belum ada. Jalankan <code>cek_data.py</code> setelah <code>update_data.py</code>.</div>';
+  var h='<h2>Cek data</h2><p class="sub">Pemeriksaan otomatis ledger, KKE, BS-19, WBS, AFE, pembulatan SP, dan rekonsiliasi SAP. Data dicek ulang setiap <code>data.js</code> diperbarui.</p>';
+  if(!has) return h+'<div class="card">Data cek belum ada. Minta data.js dibuat ulang lengkap dengan cek.</div>';
   var ids=[], lab={}; W[0].qc.checks.forEach(function(c){ ids.push(c.id); lab[c.id]=c.label; });
   var nf=sum(W,function(w){return w.qc?w.qc.fail:0}), nw=sum(W,function(w){return w.qc?w.qc.warn:0}), clean=W.filter(function(w){return w.qc&&!w.qc.fail&&!w.qc.warn}).length;
   h+='<div class="grid kpis">'+kpi("Sumur lolos semua cek",clean+" dari "+W.length,"")+kpi("Cek gagal",'<span class="'+(nf?"neg":"pos")+'">'+nf+'</span>',nf?"perlu diperbaiki sebelum submit":"tidak ada")+kpi("Perlu perhatian",nw,"belum gagal, tapi cek dulu")+'</div>';
-  h+='<div class="card"><div class="tablewrap"><table><thead><tr><th>Sumur</th>'+ids.map(function(i){return '<th>'+esc(lab[i])+'</th>'}).join("")+'</tr></thead><tbody>';
+  var allok=(nf+nw)===0;
+  h+=(allok?'<details class="card qcall"><summary>Semua '+ids.length+' cek lulus untuk '+W.length+' sumur. Klik untuk lihat rincian.</summary>':'<div class="card">')+'<div class="tablewrap"><table><thead><tr><th>Sumur</th>'+ids.map(function(i){return '<th>'+esc(lab[i])+'</th>'}).join("")+'</tr></thead><tbody>';
   W.forEach(function(w){ h+='<tr><td><b>'+w.well+'</b></td>'+(w.qc?w.qc.checks.map(function(c){
       var st=c.status==="ok"?"ok":c.status==="gagal"?"selisih":c.status==="perhatian"?"belum":"na", lb=c.status==="ok"?"Lulus":c.status==="gagal"?"Gagal":c.status==="perhatian"?"Perhatian":"-";
       return '<td>'+chip(st,lb,c.detail,w.well+"|qc|"+c.id)+'</td>'; }).join(""):ids.map(function(){return '<td>-</td>'}).join(""))+'</tr>'; });
-  h+='</tbody></table></div><p class="sub" style="margin:8px 0 0">Klik chip untuk melihat penjelasannya.</p></div>';
+  h+='</tbody></table></div><p class="sub" style="margin:8px 0 0">Klik chip untuk melihat penjelasannya.</p>'+(allok?'</details>':'</div>');
   var bad=[]; W.forEach(function(w){ if(w.qc) w.qc.checks.forEach(function(c){ if(c.status==="gagal"||c.status==="perhatian") bad.push([w.well,c]); }); });
   if(bad.length){ h+='<div class="card" style="margin-top:16px"><h3>Yang perlu dicek</h3><div class="tablewrap"><table class="mini"><thead><tr><th class="l">Sumur</th><th class="l">Cek</th><th class="l">Status</th><th class="l">Penjelasan</th></tr></thead><tbody>';
     bad.forEach(function(x){ h+='<tr><td class="l"><b>'+x[0]+'</b></td><td class="l">'+esc(x[1].label)+'</td><td class="l">'+chip(x[1].status==="gagal"?"selisih":"belum",x[1].status==="gagal"?"Gagal":"Perhatian")+'</td><td class="l just">'+esc(x[1].detail)+'</td></tr>'; }); h+='</tbody></table></div></div>'; }
@@ -270,10 +271,6 @@ function pageRingkasan(){
    kpi("Recoding belum beres",open+" sumur","General Cost atau WLI belum sesuai di SAP")+
    kpi("Progress dokumen",avg+"%","rata-rata 8 langkah per sumur")+'</div>';
   h+=todoPanel()+pipeline();
-  var ws=W.slice(); if(state.sort==="pct") ws.sort(function(x,y){return y.actual/y.budget-x.actual/x.budget}); else if(state.sort==="over") ws.sort(function(x,y){return (y.actual-y.budget)-(x.actual-x.budget)});
-  var items=ws.map(function(w){var o=w.actual-w.budget;return {label:w.well,a:w.budget,b:w.actual,click:w.well,
-    tip:"<b>"+w.well+"</b><div class='r'><span>Budget</span><span>"+fmt(w.budget)+"</span></div><div class='r'><span>Actual</span><span>"+fmt(w.actual)+"</span></div><div class='r'><span>Over/(Under)</span><span>"+fmt(o)+"</span></div>"}});
-  h+='<div class="card" style="margin-bottom:16px"><div class="row" style="margin:0 0 8px"><h3 style="margin:0">Pemakaian budget per sumur</h3><span style="flex:1"></span><label for="srt" class="sub" style="margin:0">Urutkan</label><select id="srt" style="min-width:170px"><option value="afe"'+(state.sort==="afe"?" selected":"")+'>Nomor AFE</option><option value="pct"'+(state.sort==="pct"?" selected":"")+'>% pemakaian (tertinggi)</option><option value="over"'+(state.sort==="over"?" selected":"")+'>Over/(Under) (terbesar)</option></select></div>'+LEG+usageChart(items,{label:"Pemakaian budget per sumur"})+'</div>';
   h+='<div class="card"><div class="row" style="margin:0 0 10px"><h3 style="margin:0">Tabel sumur</h3><span style="flex:1"></span><label for="q" class="sub" style="margin:0">Cari</label><input type="search" id="q" placeholder="nama sumur atau AFE" value="'+esc(state.q||"")+'" style="min-width:170px"><label for="flt" class="sub" style="margin:0">Tampilkan</label><select id="flt">'+FLT.map(function(o){return '<option value="'+o[0]+'"'+((state.flt||"")===o[0]?" selected":"")+'>'+o[1]+'</option>'}).join("")+'</select><span id="fcount" class="sub" style="margin:0"></span></div><div class="tablewrap"><table class="sum"><thead><tr><th>Sumur</th><th class="l">Status COR</th><th>AFE</th><th>Budget final</th><th>Actual</th><th>Over / (Under)</th><th class="l">Pemakaian budget</th><th class="l">Recoding GC</th><th class="l">Recoding WLI</th><th class="l">SP lain</th></tr></thead><tbody>';
   W.filter(function(w){return state.stage===""||String(stIdx(w))===state.stage}).forEach(function(w){ var o=w.actual-w.budget,p=pct(w.actual,w.budget), g=catStatus(w,"gc"), l=catStatus(w,"wli"), x=otherStatus(w);
     h+='<tr class="click" data-go="'+esc(w.well)+'" data-s="'+esc((w.well+' '+w.afe).toLowerCase())+'" data-f="'+rowFlags(w)+'"><td><b>'+w.well+'</b></td><td class="l">'+stChip(w)+(stAge(w)!==""?'<div class="sub" style="margin:2px 0 0">'+stAge(w)+' hari</div>':'')+'</td><td>'+w.afe+'</td><td>'+fmt(w.budget)+'</td><td>'+fmt(w.actual)+'</td><td class="'+cls(o)+'">'+fmt(o)+'</td>'+
@@ -321,11 +318,12 @@ function miniTable(t,rows){ var h='<div class="mini"><b>'+t+'</b><div class="tab
   rows.forEach(function(x){h+='<tr><td>'+x.line+'</td><td class="l">'+esc(x.wbs)+'</td><td class="l">'+x.date+'</td><td class="l">'+x.ce+' '+esc(x.desc)+'</td><td class="l">'+esc(x.note)+'</td><td>'+fmt(x.val)+'</td></tr>'}); return h+'</tbody></table></div></div>'; }
 
 function pageProgress(){
-  var cols=["Ledger","KKE","BS-19 PDF","Submit COR PDF","Recoding GC","Recoding WLI","SP lain","Presentasi SKK"];
+  var cols=["Dokumen","Recoding GC","Recoding WLI","SP lain","Presentasi SKK"];
   var h='<h2>Progress dokumen COR</h2><p class="sub">Dokumen dicek dari file di folder <code>input</code>. Kolom Presentasi SKK otomatis Sudah kalau langkah Meeting with SKK Migas berstatus Done (atur di Detail sumur).</p><div class="card"><div class="tablewrap"><table class="docs"><thead><tr><th>Sumur</th>'+cols.map(function(c){return '<th>'+c+'</th>'}).join("")+'<th class="l">Progress</th></tr></thead><tbody>';
   W.forEach(function(w){ var p=progressOf(w), g=catStatus(w,"gc"), l=catStatus(w,"wli"), x=otherStatus(w), pr=presented(w);
-    var f=function(b){return chip(b?"ok":"belum",b?"Ada":"Belum")};
-    h+='<tr><td><b>'+w.well+'</b></td><td>'+f(w.docs.ledger)+'</td><td>'+f(w.docs.kke)+'</td><td>'+f(w.docs.bs19)+'</td><td>'+f(w.docs.submit)+'</td><td>'+chip(g.st,g.label,g.tip,w.well+"|gc")+'</td><td>'+chip(l.st,l.label,l.tip,w.well+"|wli")+'</td><td>'+chip(x.st,x.label,x.tip,w.well+"|other")+'</td><td>'+chip(pr?"ok":"belum",pr?"Sudah":"Belum",w.manual.catatan)+'</td>'+
+    var dk=[["Ledger",w.docs.ledger],["KKE",w.docs.kke],["BS-19 PDF",w.docs.bs19],["Submit COR PDF",w.docs.submit]], dn=dk.filter(function(x){return x[1]}).length, dm=dk.filter(function(x){return !x[1]}).map(function(x){return x[0]});
+    var f=function(){return chip(dn===4?"ok":"belum",dn+"/4",dn===4?"Ledger, KKE, BS-19 PDF, Submit COR PDF lengkap":"Belum ada: "+dm.join(", "))};
+    h+='<tr><td><b>'+w.well+'</b></td><td>'+f()+'</td><td>'+chip(g.st,g.label,g.tip,w.well+"|gc")+'</td><td>'+chip(l.st,l.label,l.tip,w.well+"|wli")+'</td><td>'+chip(x.st,x.label,x.tip,w.well+"|other")+'</td><td>'+chip(pr?"ok":"belum",pr?"Sudah":"Belum",w.manual.catatan)+'</td>'+
       '<td class="l"><div class="progress"><div class="bar" style="flex:1"><b style="width:'+p.pct+'%"></b></div><span>'+p.pct+'%</span></div></td></tr>'; });
   return h+'</tbody></table></div></div>';
 }
@@ -368,7 +366,7 @@ function detailHtml(w,k){
   }
   var c=r[k];
   h+='<div class="grid kpis" style="margin:0 0 14px">'+kpi("Request (ledger)",fmt(c.req),"")+kpi("Posting finance (SAP)",fmt(c.fin),"")+kpi("Selisih (posting &minus; request)",'<span class="'+(Math.abs(c.diff)>0.005?"neg":"pos")+'">'+fmt(c.diff)+'</span>',c.status==="ok"?"sudah sesuai":c.status==="belum"?"belum diposting":"belum sesuai")+'</div>';
-  if(!c.req_rows){ return h+'<p class="muted">Rincian baris belum tersedia di data. Jalankan update_data.py versi terbaru.</p>'; }
+  if(!c.req_rows){ return h+'<p class="muted">Rincian baris belum tersedia di data. Minta data.js dibuat ulang.</p>'; }
   var msg=c.status==="ok"?"Total request dan posting sama.":c.status==="belum"?"Finance belum memposting kategori ini sama sekali.":
     "Baris yang <b>tidak punya pasangan</b> (nilai dan cost element sama di sisi lain) menjelaskan selisihnya: request tanpa pasangan <b>"+fmt(c.u_req)+"</b>, posting tanpa pasangan <b>"+fmt(c.u_fin)+"</b>, selisih <b>"+fmt(Math.round((c.u_fin-c.u_req)*100)/100)+"</b>. Finance boleh memecah satu request menjadi beberapa baris selama totalnya sama.";
   h+='<div class="explain">'+msg+'</div>';
@@ -396,7 +394,7 @@ function ncrOf(w,line){ return pw(w).ncr[line]||""; }
 function pageNCR(){
   var has=W.some(function(w){return w.ncr});
   var h='<h2>Potential NCR</h2><p class="sub">Line yang actual-nya melebihi budget SKK atau tidak dianggarkan. Over-run di bawah batas minor tidak dihitung. Ini perkiraan awal, perlu diverifikasi sebelum masuk laporan.</p>';
-  if(!has) return h+'<div class="card">Data Potential NCR belum ada. Jalankan <code>ncr.py</code> setelah <code>update_data.py</code>.</div>';
+  if(!has) return h+'<div class="card">Data Potential NCR belum ada. Minta data.js dibuat ulang lengkap.</div>';
   var ws=W.filter(function(w){return w.ncr}).slice().sort(function(a,b){return b.ncr.total-a.ncr.total});
   var tot=sum(ws,function(w){return w.ncr.total}), nl=sum(ws,function(w){return w.ncr.items.filter(function(i){return i.counted}).length}), bud=sum(ws,function(w){return w.budget});
   var minv=ws[0].ncr.min;
@@ -421,10 +419,13 @@ function pageNCR(){
   return h;
 }
 var TABS=[["ringkasan","Ringkasan",pageRingkasan],["detail","Detail sumur",pageDetail],["recon","Rekonsiliasi SAP",pageRecon],["progress","Progress dokumen",pageProgress],["finance","Konfirmasi finance",pageFinance],["ncr","Potential NCR",pageNCR],["proses","Proses COR",pageProses],["qc","Cek data",pageQC],["kke","Buat KKE",pageKKE]];
+var NAV=[["ringkasan","Ringkasan"],["detail","Detail sumur"],["finance","Finance & SAP",["finance","recon","progress"]],["ncr","Potential NCR"],["proses","Proses COR"],["qc","Alat",["qc","kke"]]];
 function render(){
   var t=TABS.filter(function(x){return x[0]===state.tab})[0];
-  $("#tabs").innerHTML=TABS.map(function(x){return '<button role="tab" aria-selected="'+(x[0]===state.tab)+'" data-tab="'+x[0]+'">'+x[1]+'</button>'}).join("");
-  view.innerHTML=t[2](); var s=$("#sel"); if(s) s.onchange=function(){state.well=s.value;render()}; var so=$("#srt"); if(so) so.onchange=function(){state.sort=so.value;render()}; applyFilter();
+  var grp=NAV.filter(function(n){return n[2]&&n[2].indexOf(state.tab)>=0})[0];
+  $("#tabs").innerHTML=NAV.map(function(n){ var on=n[2]?n[2].indexOf(state.tab)>=0:n[0]===state.tab; return '<button role="tab" aria-selected="'+on+'" data-tab="'+(n[2]?(grp===n?state.tab:n[2][0]):n[0])+'">'+n[1]+'</button>'}).join("");
+  var sub=grp?'<div class="subnav" role="tablist">'+grp[2].map(function(k){ var tt=TABS.filter(function(x){return x[0]===k})[0]; return '<button role="tab" aria-selected="'+(k===state.tab)+'" data-tab="'+k+'">'+tt[1]+'</button>'}).join("")+'</div>':"";
+  view.innerHTML=sub+t[2](); var s=$("#sel"); if(s) s.onchange=function(){state.well=s.value;render()}; var so=$("#srt"); if(so) so.onchange=function(){state.sort=so.value;render()}; applyFilter();
 }
 document.addEventListener("click",function(e){
   var km=e.target.closest("[data-kkemake]"); if(km){ if(!km.disabled) kkeRun(); return; }
@@ -461,7 +462,9 @@ document.addEventListener("keydown",function(e){
 var rt; addEventListener("resize",function(){clearTimeout(rt);rt=setTimeout(render,150)});
 $("#theme").onclick=function(){var r=document.documentElement,d=r.getAttribute("data-theme")==="dark"||(!r.getAttribute("data-theme")&&matchMedia("(prefers-color-scheme:dark)").matches);r.setAttribute("data-theme",d?"light":"dark");try{localStorage.setItem("cor-theme",d?"light":"dark")}catch(e){}};
 try{var th=localStorage.getItem("cor-theme"); if(th) document.documentElement.setAttribute("data-theme",th);}catch(e){}
-$("#stamp").textContent=D.sample?"DATA CONTOH - klik Muat data":"Data per "+D.generated;
+(function(){ var s=$("#stamp"); if(D.sample){ s.textContent="DATA CONTOH - klik Muat data"; return; }
+  s.textContent="Data per "+D.generated; var t=Date.parse(D.generated); if(isNaN(t)) return;
+  var n=Math.floor((Date.now()-t)/864e5); if(n>=2){ s.textContent+=" ("+n+" hari lalu)"; s.style.color="var(--crit-ink)"; s.title="Data sudah "+n+" hari. Minta data.js diperbarui dari ledger dan SAP terbaru."; } })();
 $("#print").onclick=function(){ window.print(); };
 var _op=[];
 addEventListener("beforeprint",function(){ _op=[]; document.querySelectorAll("details").forEach(function(d){ _op.push([d,d.open]); d.open=true; }); var s=$("#stamp"); if(!s.getAttribute("data-orig")) s.setAttribute("data-orig",s.textContent); s.textContent=(state.tab&&TABS.filter(function(x){return x[0]===state.tab})[0][1]||"")+" - dicetak "+today()+" - "+s.getAttribute("data-orig"); });
@@ -476,6 +479,7 @@ $("#file").onchange=function(){
   }catch(e){ alert("File tidak bisa dibaca: "+e.message); } };
   r.readAsText(f);
 };
+try{ if(localStorage.getItem("cor-data")){ var cb=$("#clear"); cb.hidden=false; cb.onclick=function(){ if(confirm("Hapus salinan data.js dari browser ini? Status Proses COR dan catatan tidak ikut terhapus.")){ localStorage.removeItem("cor-data"); location.reload(); } }; } }catch(e){}
 if(!D.sample){ $("#load").textContent="Ganti data"; $("#load").title="Pilih data.js baru. Data hanya disimpan di browser ini."; }
 render();
 })();

@@ -13,6 +13,8 @@ Buka `index.html` dengan double-click (Chrome / Edge). Tidak perlu internet dan 
 - `input/` tempat file sumber
 
 ## Cara memperbarui data
+**Di laptop kantor (tanpa Python):** kirim ledger terbaru, KKE, ekspor SAP dan PDF ke Claude, lalu ganti `js/data.js` dengan hasilnya (atau pakai tombol "Ganti data" di dashboard). Dua cara di bawah ini untuk komputer yang punya Python.
+
 1. Taruh file terbaru di folder `input`:
    - `input/ledger/`  ledger final, mis. `23-190-217-OO_TN-AA389.xlsx`
    - `input/kke/`     `KKE_sumur_TN-AA389.xlsx`
@@ -31,9 +33,12 @@ Folder sumber bisa di tempat lain: `python update_data.py --ledger D:\Ledger --k
 - Selisih ledger vs SAP = SP lain belum direquest + (GC request - posting) + (WLI request - posting) + sisa. Sisa harus 0.00.
 - Baris SP lain yang nilainya sama dengan posting SAP non-SP (diposting sekitar/setelah tanggal request) dianggap sudah diposting dan tidak dihitung sebagai belum direquest.
 
+## Keamanan data
+`data.js` berisi angka internal PHM / SKK Migas. Jangan di-commit, jangan diunggah ke GitHub. Untuk data asli, buka `index.html` dari folder lokal. Versi GitHub Pages hanya untuk data contoh: tombol "Ganti data" menyimpan data di localStorage, yang berlaku untuk seluruh `iam-aldian.github.io` (situs lain di akun yang sama ikut bisa membacanya). Tombol "Hapus data" menghapus salinan itu.
+
 ## Catatan repo ini
 Repo ini hanya berisi kode. Data asli (`js/data.js`, folder `input/`, `manual_status.csv`) sengaja tidak ikut di-commit (lihat `.gitignore`).
-Tanpa `js/data.js`, dashboard menampilkan **data contoh** (angka karangan). Jalankan `update_data.py` untuk membuat data asli di komputer Anda.
+Tanpa `js/data.js`, dashboard menampilkan **data contoh** (angka karangan). Buat `data.js` asli di komputer yang punya Python (`update_data.py`), atau minta Claude membuatkannya.
 
 Panduan lengkap memakai dari GitHub: lihat `PANDUAN_GIT.md`.
 

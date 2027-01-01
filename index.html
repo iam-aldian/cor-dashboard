@@ -21,13 +21,14 @@
     <button id="load" class="btn" type="button">Muat data</button>
     <input id="file" type="file" accept=".js" hidden>
     <input id="rfile" type="file" accept=".json" hidden>
+    <button id="clear" class="btn" type="button" title="Hapus salinan data.js yang tersimpan di browser ini" hidden>Hapus data</button>
     <button id="print" class="btn" type="button" title="Cetak halaman ini atau simpan sebagai PDF">Cetak / PDF</button>
     <button id="theme" class="btn" type="button" aria-label="Ganti tema">Tema</button>
   </div>
 </header>
 <main id="view" tabindex="-1"></main>
 <div id="tip" class="tip" role="tooltip" hidden></div>
-<footer class="foot">Data dibuat oleh <code>update_data.py</code> dari ledger, KKE dan ledger SAP. Angka dalam USD.</footer>
+<footer class="foot">Data dari ledger, KKE dan ledger SAP. Angka dalam USD.</footer>
 <script src="js/data.js"></script>
 <script>
 /* data asli: dari js/data.js (lokal) atau dari file yang dipilih lewat tombol "Muat data" (disimpan di browser ini saja) */

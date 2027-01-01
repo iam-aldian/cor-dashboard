@@ -37,6 +37,7 @@ SIDETRACK = {"TM-78.G1", "TM-80.G1", "PK-F101.G2", "PK-F102.G2", "PK-F11.G1", "P
 GC_LINES  = range(45, 53)      # General Cost: Line 45-52
 WLI_LINES = range(39, 43)      # WLI cost: Line 39-42 (+ Line 24 untuk sidetrack)
 TOL = 0.005
+SMALL = 0.05   # selisih request vs posting sekecil ini dianggap selesai (pembulatan)
 
 def strip_prefix(name):
     return re.sub(r"^[0-9a-f]{8}-", "", name)
@@ -93,7 +94,7 @@ def read_sap(path):
 def status_cat(req, fin):
     d = round(fin - req, 2)
     if abs(req) < TOL and abs(fin) < TOL: return "na", 0.0
-    if abs(d) < TOL: return "ok", 0.0
+    if abs(d) <= SMALL: return "ok", d
     if abs(fin) < TOL: return "belum", d
     return "selisih", d
 
@@ -151,6 +152,21 @@ for w in order:
                    and hasattr(r["date"], "year") and x[3] >= r["date"] - datetime.timedelta(days=35)]   # nilai sama, bukan SP, diposting sekitar/setelah tanggal request
             if hit: posted_manual.append(item)       # baris manual yang ternyata sudah diposting finance
             else: other.append(item)
+    # Ledger yang sudah ditarik ulang dari SAP: request yang sudah diposting finance muncul sebagai baris non-SP (SA), bukan SP lagi.
+    # Baris non-SP di Line GC/WLI yang cocok dengan posting recoding di SAP tetap dihitung sebagai request, supaya tidak tampak selisih.
+    posted = [[s["ce"], round(s["val"], 2), s["date"], False] for s in sap if s["hdr"] in ("General Cost COR", "Recoding WLI Cost")]
+    for r in led:
+        if r["doc"] == "SP" or r["line"] is None: continue
+        ln = r["line"]
+        if ln in GC_LINES: k = "gc"
+        elif ln in WLI_LINES or (ln == 24 and w in SIDETRACK): k = "wli"
+        else: continue
+        if not hasattr(r["date"], "year"): continue
+        hit = [x for x in posted if not x[3] and x[0] == r["ce"] and abs(x[1] - round(r["val"], 2)) < TOL
+               and hasattr(x[2], "year") and abs((x[2] - r["date"]).days) <= 3]   # tanggal posting ledger bisa beda 1-2 hari dari SAP
+        if not hit: continue
+        hit[0][3] = True; cat[k]["req"] += r["val"]
+        reqrows[k].append(dict(line=ln, wbs=r["wbs"], date=fdate(r["date"]), ce=r["ce"], desc=r["desc"], val=round(r["val"], 2)))
     cat["gc"]["fin"], cat["wli"]["fin"] = fin_gc, fin_wli
     finrows = dict(gc=[x for x in sap if x["hdr"] == "General Cost COR"], wli=[x for x in sap if x["hdr"] == "Recoding WLI Cost"])
     for k in cat:

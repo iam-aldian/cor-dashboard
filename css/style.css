@@ -182,3 +182,32 @@ table.sum .chip{font-size:12px;padding-left:6px;padding-right:8px}
 .kkew{margin:0;padding-left:18px;color:var(--ink2);font-size:12px}
 .btn[disabled]{opacity:.5;cursor:not-allowed}
 @media print{.kkef,#kk-t,#kk-l{display:none !important}}
+
+/* sub-navigasi dalam satu tab (Finance & SAP, Alat) */
+.subnav{display:flex;gap:6px;margin:0 0 14px;flex-wrap:wrap}
+.subnav button{border:1px solid var(--ring);background:var(--surface);color:var(--ink2);font:inherit;font-size:.92em;font-weight:550;padding:6px 14px;border-radius:999px;cursor:pointer}
+.subnav button:hover{background:var(--hover);color:var(--ink)}
+.subnav button[aria-selected="true"]{background:var(--chip-bg);color:var(--ink);box-shadow:inset 0 -2px 0 var(--s1)}
+details.qcall>summary{cursor:pointer;font-weight:550;color:var(--ink);padding:2px 0 10px}
+@media print{.subnav{display:none !important}}
+
+/* HP: jangan ada halaman yang melebar keluar layar */
+.notef>*,details.ncr>summary>*{min-width:0}
+.notef input,.notef select,.notef textarea{width:100%;box-sizing:border-box;max-width:100%}
+@media (max-width:760px){
+  #tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;flex:1 1 100%;order:3;margin:0 -4px}
+  #tabs::-webkit-scrollbar{display:none}
+  #tabs button{white-space:nowrap;flex:0 0 auto;padding:8px 12px}
+  .top{gap:10px}
+  .tools{flex-wrap:wrap}
+  details.ncr>summary{grid-template-columns:1fr auto;row-gap:6px}
+  details.ncr>summary .bar{grid-column:1 / 3}
+  details.ncr>summary>*{overflow-wrap:anywhere}
+  .subnav{overflow-x:auto;flex-wrap:nowrap}
+  .subnav button{white-space:nowrap;flex:0 0 auto}
+}
+@media (max-width:760px){.notef select,.notef input,.notef textarea{min-width:0 !important}}
+@media (min-width:761px){.top{gap:14px}#tabs button{padding:8px 11px}}
+@media (max-width:760px){#print{display:none}}
+@media (min-width:761px) and (max-width:1500px){.brand p{display:none}}
+@media (min-width:761px) and (max-width:1500px){#tabs button{padding:8px 9px;font-size:.93em}#tabs{gap:2px}}

@@ -14,7 +14,7 @@ def read_book(path):
     rows = []
     for r in wb["ledger"].iter_rows(min_row=6, values_only=True):
         if len(r) < 12 or not isinstance(r[0], (int, float)) or r[6] is None: continue
-        rows.append(dict(line=int(r[0]), wbs=str(r[2] or ""), val=float(r[6]), doc=r[7]))
+        rows.append(dict(line=int(r[0]), wbs=str(r[2] or ""), val=float(r[6]), doc=r[7], date=str(r[3])[:10], ce=r[4]))
     bs_total = None; afe = ""
     if "BS19-SKK MIGAS" in wb.sheetnames:
         t = 0.0; n = 0
@@ -25,10 +25,48 @@ def read_book(path):
         if n == 2: bs_total = t
     wb.close(); return rows, bs_total, afe
 
+def read_sap(path):
+    """Baca ekspor SAP: kolom WBS, tanggal posting, cost element, nilai, DocTyp."""
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True); out = []
+    for i, r in enumerate(wb.worksheets[0].iter_rows(values_only=True)):
+        if i == 0 or not r or r[0] is None or len(r) < 6: continue
+        try: out.append(dict(wbs=str(r[0]).strip(), date=str(r[1])[:10], ce=int(r[2]), val=round(float(r[4]), 2), doc=str(r[5])))
+        except (TypeError, ValueError): pass
+    wb.close(); return out
+
+def wbs_class(w):
+    m = re.search(r"\.(0[12])\.\d\d$", w or ""); return m.group(1) if m else ""
+
+def sap_wbs_diff(rows, sap):
+    """Bandingkan WBS di SAP dengan WBS ledger. Baris non-SP dicocokkan by (tanggal, cost element, nilai, DocTyp).
+    Baris SAP yang belum punya pasangan dicocokkan ke SP ledger by (cost element, nilai) dan hanya dibandingkan
+    kelasnya (.01 tangible / .02 intangible), karena tanggal request SP beda dengan tanggal posting."""
+    import collections
+    idx = collections.defaultdict(list)
+    for i, s in enumerate(sap): idx[(s["date"], s["ce"], s["val"], s["doc"])].append(i)
+    used = set(); diff = []; left = []
+    for r in rows:
+        if r["doc"] == "SP": left.append(r); continue
+        c = [i for i in idx.get((r["date"], r["ce"], round(r["val"], 2), r["doc"]), []) if i not in used]
+        if not c: continue
+        same = [i for i in c if sap[i]["wbs"] == r["wbs"]]; j = (same or c)[0]; used.add(j)
+        if not same: diff.append((r["line"], r["wbs"], sap[j]["wbs"], sap[j]["val"]))
+    sp = collections.defaultdict(list)
+    for r in left:
+        if abs(r["val"]) >= 100: sp[(r["ce"], round(r["val"], 2))].append(r)
+    for i, s in enumerate(sap):
+        if i in used or abs(s["val"]) < 100 or s["doc"] == "SP": continue
+        c = sp.get((s["ce"], s["val"]))
+        if not c: continue
+        r = c.pop(0)
+        if wbs_class(r["wbs"]) and wbs_class(s["wbs"]) and wbs_class(r["wbs"]) != wbs_class(s["wbs"]):
+            diff.append((r["line"], r["wbs"], s["wbs"], s["val"]))
+    return diff
+
 def chk(id_, label, ok, detail, na=False, warn=False):
     return dict(id=id_, label=label, status="na" if na else ("perhatian" if warn and not ok else ("ok" if ok else "gagal")), detail=detail)
 
-def build(w, rows, bs_total, afe_bs):
+def build(w, rows, bs_total, afe_bs, sap=None):
     c = []
     d = w["actual"] - w["kke_actual"]
     c.append(chk("kke_total", "Total ledger = KKE", abs(d) <= TOL,
@@ -62,6 +100,12 @@ def build(w, rows, bs_total, afe_bs):
     if viol: msg.append("%d baris WBS tidak sesuai aturan, contoh: Line %d WBS %s" % (len(viol), viol[0]["line"], viol[0]["wbs"]))
     if len(pref) > 1: msg.append("Ada %d kode WBS sumur berbeda: %s" % (len(pref), ", ".join(sorted(pref))))
     c.append(chk("wbs", "WBS sesuai aturan", not msg, "Semua WBS sesuai dan satu kode sumur." if not msg else ". ".join(msg) + "."))
+    if sap is None: c.append(chk("wbs_sap", "WBS SAP = ledger", True, "File SAP belum ada.", na=True))
+    else:
+        df = sap_wbs_diff(rows, sap)
+        c.append(chk("wbs_sap", "WBS SAP = ledger", not df,
+                     "WBS di SAP sama dengan ledger." if not df else "%d posting di SAP memakai WBS berbeda dari ledger (total %s). Contoh: Line %d, SAP %s, seharusnya %s. Minta finance recoding WBS." % (
+                         len(df), fmt(sum(x[3] for x in df)), df[0][0], df[0][2], df[0][1])))
     longs = [r for r in rows if r["doc"] == "SP" and abs(round(r["val"], 2) - r["val"]) > 1e-6]
     c.append(chk("round", "SP dibulatkan 2 desimal", not longs,
                  "Semua baris SP 2 desimal." if not longs else "%d baris SP masih punya desimal panjang, contoh %r." % (len(longs), longs[0]["val"])))
@@ -75,14 +119,15 @@ def build(w, rows, bs_total, afe_bs):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--ledger", default="input/ledger"); ap.add_argument("--data", default="js/data.js")
+    ap.add_argument("--ledger", default="input/ledger"); ap.add_argument("--sap", default="input/sap"); ap.add_argument("--data", default="js/data.js")
     a = ap.parse_args()
     t = open(a.data, encoding="utf-8").read(); D = json.loads(t[t.index("{"):t.rindex("}") + 1])
     for w in D["wells"]:
         cand = [f for f in glob.glob(os.path.join(a.ledger, "*.xlsx")) if re.search(r"_" + re.escape(w["well"]) + r"\.xlsx$", f)]
         if not cand: print("Ledger tidak ditemukan:", w["well"]); rows, bs, afe = [], None, ""
         else: print("Mengecek", w["well"], flush=True); rows, bs, afe = read_book(cand[0])
-        w["qc"] = build(w, rows, bs, afe)
+        sf = [f for f in glob.glob(os.path.join(a.sap, "*.[xX][lL][sS][xX]")) if re.search(r"(^|[-_])" + re.escape(w["well"]) + r"\.xlsx$", os.path.basename(f), re.I)]
+        w["qc"] = build(w, rows, bs, afe, read_sap(sf[0]) if sf else None)
     D["qc_fail"] = sum(w["qc"]["fail"] for w in D["wells"]); D["qc_warn"] = sum(w["qc"]["warn"] for w in D["wells"])
     with open(a.data, "w", encoding="utf-8") as fh:
         fh.write("window.COR_DATA = " + json.dumps(D, ensure_ascii=False, indent=1) + ";\n")
