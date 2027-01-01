@@ -154,7 +154,8 @@ for w in order:
             else: other.append(item)
     # Ledger yang sudah ditarik ulang dari SAP: request yang sudah diposting finance muncul sebagai baris non-SP (SA), bukan SP lagi.
     # Baris non-SP di Line GC/WLI yang cocok dengan posting recoding di SAP tetap dihitung sebagai request, supaya tidak tampak selisih.
-    posted = [[s["ce"], round(s["val"], 2), s["date"], False] for s in sap if s["hdr"] in ("General Cost COR", "Recoding WLI Cost")]
+    posted = [[s["ce"], round(s["val"], 2), s["date"], False, ("gc" if s["hdr"] == "General Cost COR" else "wli")] for s in sap if s["hdr"] in ("General Cost COR", "Recoding WLI Cost")]
+    pending = []   # baris ledger non-SP yang tidak cocok satu-satu (mis. 2 posting SAP ditulis jadi 1 baris di ledger)
     for r in led:
         if r["doc"] == "SP" or r["line"] is None: continue
         ln = r["line"]
@@ -164,9 +165,21 @@ for w in order:
         if not hasattr(r["date"], "year"): continue
         hit = [x for x in posted if not x[3] and x[0] == r["ce"] and abs(x[1] - round(r["val"], 2)) < TOL
                and hasattr(x[2], "year") and abs((x[2] - r["date"]).days) <= 3]   # tanggal posting ledger bisa beda 1-2 hari dari SAP
-        if not hit: continue
+        if not hit:
+            pending.append((k, r)); continue
         hit[0][3] = True; cat[k]["req"] += r["val"]
         reqrows[k].append(dict(line=ln, wbs=r["wbs"], date=fdate(r["date"]), ce=r["ce"], desc=r["desc"], val=round(r["val"], 2)))
+    # cocokkan per kelompok: baris ledger yang belum cocok vs posting SAP yang belum terpakai (CE sama, jumlah sama, tanggal +-3 hari)
+    for k in ("gc", "wli"):
+        for ce in {r["ce"] for kk, r in pending if kk == k}:
+            cand = [x for x in posted if not x[3] and x[0] == ce and x[4] == k and hasattr(x[2], "year")]
+            lr = [r for kk, r in pending if kk == k and r["ce"] == ce and any(abs((x[2] - r["date"]).days) <= 3 for x in cand)]
+            px = [x for x in cand if any(abs((x[2] - r["date"]).days) <= 3 for r in lr)] if lr else []
+            if px and abs(sum(x[1] for x in px) - sum(round(r["val"], 2) for r in lr)) < TOL:
+                for x in px: x[3] = True
+                for r in lr:
+                    cat[k]["req"] += r["val"]
+                    reqrows[k].append(dict(line=r["line"], wbs=r["wbs"], date=fdate(r["date"]), ce=r["ce"], desc=r["desc"], val=round(r["val"], 2)))
     cat["gc"]["fin"], cat["wli"]["fin"] = fin_gc, fin_wli
     finrows = dict(gc=[x for x in sap if x["hdr"] == "General Cost COR"], wli=[x for x in sap if x["hdr"] == "Recoding WLI Cost"])
     for k in cat:
