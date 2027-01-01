@@ -37,7 +37,7 @@ SIDETRACK = {"TM-78.G1", "TM-80.G1", "PK-F101.G2", "PK-F102.G2", "PK-F11.G1", "P
 GC_LINES  = range(45, 53)      # General Cost: Line 45-52
 WLI_LINES = range(39, 43)      # WLI cost: Line 39-42 (+ Line 24 untuk sidetrack)
 TOL = 0.005
-SMALL = 0.05   # selisih request vs posting sekecil ini dianggap selesai (pembulatan)
+SMALL = 0.005  # selisih request vs posting di atas ini tetap ditandai (0.03 pun harus direcoding)
 
 def strip_prefix(name):
     return re.sub(r"^[0-9a-f]{8}-", "", name)
